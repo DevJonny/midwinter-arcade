@@ -2,7 +2,7 @@
 
 You keep a lighthouse for one night.
 
-A real-time game for your terminal. A browser version is on its way.
+**[Play it in your browser](https://devjonny.github.io/skerrylight/)**, or run it in your terminal.
 
 ![A lighthouse beam crossing dark water, picking out rocks and a small ship near the harbour](docs/screenshot.png)
 
@@ -30,3 +30,14 @@ A window of about 120×38 or bigger works best. Headphones help, because the bel
 | Foghorn | `h` |
 
 The same name always gives the same night, so you can replay one or challenge someone to it. The default is today's date.
+
+## The browser version
+
+It's the same `skerrylight.cs`, compiled to WebAssembly by the small project in `web/`. To build it, use .NET SDK 11:
+
+```sh
+dotnet workload install wasm-tools
+dotnet publish web/skerrylight-web.csproj -c Release -o publish
+```
+
+The site is then in `publish/wwwroot`, and any static file server can host it. Pushes to `main` publish it to GitHub Pages.

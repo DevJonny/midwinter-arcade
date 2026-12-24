@@ -787,7 +787,7 @@ class Renderer
 
     void Boats(Sim s, float t)
     {
-        int unit = Math.Max(1, (int)(Sc * .75f));
+        int unit = Math.Max(1, (int)(Sc * 1.35f));
         foreach (var k in s.Ships)
         {
             if (!k.Afloat || k.Home) continue;

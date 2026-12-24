@@ -30,10 +30,10 @@ function blit(view, w, h) {
   view.copyTo(new Uint8Array(image.data.buffer)); seaCtx.putImageData(image, 0, 0);
 }
 function names(labels = []) {
-  const dpr = ink.width / stage.clientWidth, k = ink.width / sea.width, size = Math.round((stage.clientWidth > 700 ? 16 : 14) * dpr), taken = [];
+  const dpr = ink.width / stage.clientWidth, k = ink.width / sea.width, size = Math.round((stage.clientWidth > 700 ? 22 : 18) * dpr), taken = [];
   inkCtx.clearRect(0, 0, ink.width, ink.height);
   if (mode !== 'play' && mode !== 'paused') return;
-  inkCtx.font = `500 ${size}px "Pixelify Sans", monospace`; inkCtx.textBaseline = 'top'; inkCtx.lineJoin = 'round';
+  inkCtx.font = `${size}px VT323, monospace`; inkCtx.textBaseline = 'top'; inkCtx.lineJoin = 'round';
   for (const [x, y, s, c] of labels) {
     const w = inkCtx.measureText(s).width; let px = Math.min(Math.max(x * k - w / 2, 4 * dpr), ink.width - w - 4 * dpr), py = y * k + 3 * dpr;
     for (let i = 0; i < 4 && taken.some(t => px < t[0] + t[2] && t[0] < px + w && Math.abs(py - t[1]) < size); i++) py += size;

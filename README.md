@@ -1,3 +1,3 @@
 # Skerrylight
 
-- [Skerrylight](skerrylight/): keep a lighthouse for one night. A real-time game for the terminal, with a browser version on its way.
+- [Skerrylight](skerrylight/): keep a lighthouse for one night. [Play it in your browser](https://devjonny.github.io/skerrylight/), or run it in your terminal.
