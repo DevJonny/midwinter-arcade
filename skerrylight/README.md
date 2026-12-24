@@ -2,7 +2,7 @@
 
 You keep a lighthouse for one night.
 
-**[Play it in your browser](https://devjonny.github.io/skerrylight/)**, or run it in your terminal.
+**[Play it in your browser](https://devjonny.github.io/midwinter-arcade/skerrylight/)**, or run it in your terminal.
 
 ![A lighthouse beam crossing dark water, picking out rocks and a small ship near the harbour](docs/screenshot.png)
 
