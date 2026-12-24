@@ -16,7 +16,10 @@ const page = (title, description, up, body) => `<!DOCTYPE html>
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#0a1024">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%233a2028' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23ffc864' d='M4 3h8v9H4z'/%3E%3Cpath fill='%233a2028' d='M7.5 3h1v9h-1zM4 7h8v1H4z'/%3E%3Cpath fill='%23edf3fc' d='M3 12h10v2H3z'/%3E%3C/svg%3E">
+<link rel="icon" href="${up}icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="${up}icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${up}icons/icon-192.png">
+<link rel="manifest" href="${up}manifest.webmanifest">
 <link rel="stylesheet" href="${up}style.css">
 </head>
 <body>
@@ -80,5 +83,5 @@ put('credits/index.html', page('Credits · Midwinter Arcade', 'Fonts, data and s
 ${credits.map(g => `  <section><h2>${esc(g.title)}</h2><ul>${g.items.map(i => `<li><b>${esc(i.name)}</b>, ${esc(i.by)}. ${i.licence ? `<a href="${licence(i)}">${esc(i.terms)}</a>` : esc(i.terms)}. ${esc(i.used)}</li>`).join('')}</ul></section>`).join('\n')}
 </main>`));
 
-for (const f of ['style.css', 'snow.js', 'fonts', 'covers', 'films']) copy('site/' + f, f);
+for (const f of ['style.css', 'snow.js', 'manifest.webmanifest', 'fonts', 'covers', 'films', 'icons/icon.svg', 'icons/icon-32.png', 'icons/icon-192.png', 'icons/icon-528.png']) copy('site/' + f, f);
 console.log(`${creations.length} creations in ${out}`);
