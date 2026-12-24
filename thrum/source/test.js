@@ -7,7 +7,7 @@ ok('bracket x',w('red 1 (navy 1 white 1) x2'),'red 1 navy 1 white 1 navy 1 white
 ok('zip',w('navy 1..3 white 3..1'),'navy 1 white 3 navy 2 white 2 navy 3 white 1');ok('zip const',w('navy 1..3 white 1'),'navy 1 white 1 navy 2 white 1 navy 3 white 1');
 ok('with',w('navy with red white'),'navy 1 red 1 navy 1 white 1');ok('swell',w('red navy swell 1..3'),'red 1 navy 2');
 ok('fade n',T.weave('warp navy to white 9').warp.length,9);ok('fade n2',T.weave('warp navy 5 to white 9').warp.length,14);
-ok('range',t('1..4'),'1 2 3 4');ok('mir',t('1..4 mirror'),'1 2 3 4 3 2');ok('adv',t('1..3 x3+1'),'1 2 3 2 3 4 3 4 5');ok('by',t('1..8 by 3'),'1 4 7 2 5 8 3 6');ok('wrap',t('5..12'),'5 6 7 8 1 2 3 4');
+ok('range',t('1..4'),'1 2 3 4');ok('mir',t('1..4 mirror'),'1 2 3 4 3 2');ok('adv',t('1..3 x3+1'),'1 2 3 2 3 4 3 4 5');ok('by',t('1..8 by 3'),'1 4 7 2 5 8 3 6');ok('by shared factor',t('1..6 by 2'),'1 3 5 2 4 6');ok('by any case',t('1..8 BY 3'),'1 4 7 2 5 8 3 6');ok('open twill',T.weave('tie satin(warp r satin( twill').warp.length>0,true);ok('bare by',T.weave('warp red By').warp.length>0,true);ok('wrap',t('5..12'),'5 6 7 8 1 2 3 4');
 ok('swell n',t('1..3 swell 1 2 3'),'1 2 2 3 3 3');ok('atwater',t('1..4 with 3 4 1 2'),'1 3 2 4 3 1 4 2');ok('paren rep',t('(1 2) x2 3'),'1 2 1 2 3');
 ok('name',T.weave('thread abe\ntwill 2/2').threading.map(v=>v+1),[1,2,1]);
 ok('def',hexes(T.weave('a = red 2 navy 1\nwarp a white 1').warp),'red 2 navy 1 white 1');

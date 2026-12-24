@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await p.addInitScript(() => { window.__now = +new Date(2026, 11, 23 + +location.search.slice(1), 9); if (!localStorage.morningpot) localStorage.morningpot = JSON.stringify({ seen: 1, eds: {} }); });
   let small = [], scroll = 0;
   for (let n = +process.argv[4] || 1; n <= DATA.length; n += +process.argv[5] || 1) {
-    await p.goto('file://' + path.resolve(__dirname, '../../out/index.html') + '?' + n); await p.evaluate(() => document.fonts.ready);
+    await p.goto('file://' + path.resolve(__dirname, '../../morning-pot.html') + '?' + n); await p.evaluate(() => document.fonts.ready);
     const D = DATA[n - 1];
     const m = await p.evaluate(() => { const n = document.getElementById('news'); return [parseFloat(n.style.fontSize), n.scrollHeight - n.clientHeight, document.documentElement.scrollWidth - innerWidth]; });
     if (m[0] < 21) small.push([n, m[0]]); if (m[1] > 1) scroll++; if (m[2] > 0) errs.push('wide ' + n);

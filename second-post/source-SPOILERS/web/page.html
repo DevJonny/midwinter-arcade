@@ -88,9 +88,12 @@ function ram(put){ // the cartridge's own battery memory
   const f=M._ext_ram_file_data_new(e), b=mem(M._get_file_data_ptr(f),M._get_file_data_size(f)); let out;
   if(put){ if(put.length===b.length){ b.set(put); M._emulator_read_ext_ram(e,f); } } else { M._emulator_write_ext_ram(e,f); out=btoa(String.fromCharCode(...b)); }
   M._file_data_delete(f); M._free(f); return out; }
-async function on(){
-  if(e) return; $('unit').classList.add('on');
-  ac=new (window.AudioContext||webkitAudioContext)(); gain=ac.createGain(); gain.gain.value=.6; gain.connect(ac.destination); ac.resume();
+let starting=null;
+function on(){ // keys and taps while the cartridge loads must not start a second one
+  return starting??=boot().catch(x=>{ console.error(x); ac?.close(); ac=gain=e=null; starting=null; $('unit').classList.remove('on'); }); }
+async function boot(){
+  $('unit').classList.add('on');
+  ac=new (window.AudioContext||webkitAudioContext)(); gain=ac.createGain(); gain.gain.value=muted?0:.6; gain.connect(ac.destination); ac.resume();
   M=await Binjgb({instantiateWasm:(i,ok)=>{WebAssembly.instantiate(un(WASM),i).then(r=>ok(r.instance))}}); const rom=un(ROM), p=M._malloc(rom.length); mem(p,rom.length).set(rom);
   e=M._emulator_new_simple(p,rom.length,ac.sampleRate,FRAMES,0); if(!e) throw Error('the cartridge would not start');
   M._emulator_set_default_joypad_callback(e,M._joypad_new());

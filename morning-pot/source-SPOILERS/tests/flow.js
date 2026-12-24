@@ -2,7 +2,7 @@
 const { chromium } = require('playwright'); const path = require('path'), A = require('assert'), DATA = require('../data.json');
 (async () => {
   // Served over http: Chromium can lose a localStorage write between two file:// pages.
-  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(require('fs').readFileSync(path.resolve(__dirname, '../../out/index.html'))); }).listen(0), URL0 = 'http://localhost:' + srv.address().port + '/';
+  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(require('fs').readFileSync(path.resolve(__dirname, '../../morning-pot.html'))); }).listen(0), URL0 = 'http://localhost:' + srv.address().port + '/';
   const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 412, height: 780 }, permissions: ['clipboard-read', 'clipboard-write'] }), p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(() => { window.__now = +new Date(2026, 11, 23 + +location.search.slice(1), 9); if (!localStorage.morningpot) localStorage.morningpot = '{"seen":1,"eds":{}}'; });
   const go = n => p.goto(URL0 + '?' + n), T = s => p.textContent(s);

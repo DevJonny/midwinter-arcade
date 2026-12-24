@@ -1,6 +1,6 @@
 const { chromium } = require('playwright'); const path = require('path'), out = process.argv[2] || '/tmp/pot'; require('fs').mkdirSync(out, { recursive: true });
 (async () => { const DPR = +process.argv[3] || 1;
-  const b = await chromium.launch(), url = 'file://' + path.resolve(__dirname, '../../out/index.html');
+  const b = await chromium.launch(), url = 'file://' + path.resolve(__dirname, '../../morning-pot.html');
   const open = async (o, seen, day = 24) => { const c = await b.newContext({ viewport: { width: 412, height: 780 }, deviceScaleFactor: DPR, ...o }), p = await c.newPage(); await p.addInitScript(`window.__now=+new Date(2026,11,${day},9);${seen ? "localStorage.morningpot=localStorage.morningpot||JSON.stringify({seen:1,eds:{}})" : ''}`); await p.goto(url); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(100); return p; };
   let p = await open({}, 0); await p.screenshot({ path: out + '/1teach.png' }); await p.click('#tp'); await p.click('.key:text-is("s")'); await p.waitForTimeout(200); await p.screenshot({ path: out + '/2drop.png' }); await p.waitForTimeout(2500);
   p = await open({}, 1, 23); // practice edition

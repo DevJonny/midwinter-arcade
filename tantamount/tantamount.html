@@ -279,7 +279,7 @@ let G={R:5,who:'wren',you:0,moves:[],help:true,snd:true,won:{},met:false,counted
 try{Object.assign(G,JSON.parse(localStorage.getItem('tantamount')||'{}'));}catch(e){}
 const save=()=>{try{localStorage.setItem('tantamount',JSON.stringify(G));}catch(e){}};
 let pos,view=null,lesson=-1,L=null,thinking=false,ticket=0,hover=-1,hintAt=-1,odds=[],keyCell=-1;
-const cur=()=>L?L.pos:pos;
+const cur=()=>L?L.pos:view===null?pos:shown;
 
 /* ---------- opponents run in a worker so the board never stutters */
 let W=null;const wait=new Map();
@@ -368,16 +368,16 @@ function loop(){const now=performance.now();if(dirty||now<busyTill+50){dirty=fal
 /* ---------- putting a stone down */
 let shown=null;
 function animate(s,m,after){ // s is the position before; returns the position after
-  const now=performance.now(),me=s.t,a=E.newPos().copy(s),log=[];a.play(m,log);
+  const now=performance.now(),me=s.t,a=E.newPos().copy(s),log=[],token=++animate.k;a.play(m,log);
   const b=Array.from(s.b);b[m]=me;const P=still?10:1;let t=now;to(m,me,0,now,still?1:420);phases=[{t:now,b:b.slice()}];
   const g0=groupsOf(b).find(g=>g.cells.includes(m));plop(g0.n);
   t+=still?250:430;
   log.forEach((l,k)=>{const att=groupsOf(b).find(g=>g.cells.includes(m));phases.push({t,b:b.slice(),flash:new Set([...l.cells,...att.cells])});
     const hold=still?500:620;const dist=new Map([[m,0]]),q=[m];while(q.length){const x=q.shift();for(let d=0;d<6;d++){const y=E.nb[x*6+d];if(y>=0&&!dist.has(y)){dist.set(y,dist.get(x)+1);q.push(y);}}}
-    let far=0;for(const c of l.cells){const w=still?0:dist.get(c)*55;far=Math.max(far,w);const c0=t+hold+w;const cc=c;setTimeout(()=>{to(cc,me,0,performance.now(),still?1:380);dirty=true;},c0-now);b[c]=me;}
+    let far=0;for(const c of l.cells){const w=still?0:dist.get(c)*55;far=Math.max(far,w);const c0=t+hold+w;const cc=c;setTimeout(()=>{if(token!==animate.k)return;to(cc,me,0,performance.now(),still?1:380);dirty=true;},c0-now);b[c]=me;}
     const n=groupsOf(b).find(g=>g.cells.includes(m)).n;const at=(t+hold-now)/1000;for(let i=0;i<Math.min(5,l.cells.length);i++)plop(Math.max(1,l.size-i),at+i*.055,.6);plop(n,at+.3,1);
     t+=hold+far+(still?50:330);phases.push({t,b:b.slice()});t+=still?200:260;});
-  busyTill=t+(log.length?60:-60);dirty=true;const token=++animate.k;setTimeout(()=>{if(token!==animate.k)return;phases=[];snap(a.b);dirty=true;after&&after(a,log);},busyTill-now+10);return a;}
+  busyTill=t+(log.length?60:-60);dirty=true;setTimeout(()=>{if(token!==animate.k)return;phases=[];snap(a.b);dirty=true;after&&after(a,log);},busyTill-now+10);return a;}
 animate.k=0;
 const stop=()=>{animate.k++;phases=[];busyTill=0;};
 

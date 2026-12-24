@@ -1,4 +1,4 @@
-const {Sim}=require('./sim.js');
+const {Sim}=require('../sim.js');
 const TAU=Math.PI*2;
 // simulated players. react = seconds of delay, noise = aim error in radians, skill at reading the ice = look
 function looper(o){ let plan=0,L=null,rest=0,home=null,dir=1,hx=0,hy=-1,q=[],leapWait=0,rr=o.R||75,held={x:0,y:-1};

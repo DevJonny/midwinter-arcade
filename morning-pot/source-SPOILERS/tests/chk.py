@@ -17,7 +17,7 @@ def parse(l):
   return dict(t=re.sub(r"[A-Za-z]+/([A-Za-z]+)",r"\1",l),w=wi,L=B[i],i=i,m=A,f=B)
 if __name__=='__main__':
   out=[];C=Counter();P=Counter()
-  for f in sorted(glob.glob('../src/words/?.txt')):
+  for f in sorted(glob.glob('?.txt')):
     for l in open(f):
       try:h=parse(l)
       except Exception as e: print(e,f[-5],l.strip());continue

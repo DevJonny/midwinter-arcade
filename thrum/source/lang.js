@@ -142,11 +142,11 @@ const Thrum = (() => {
           if (mode === 'n') { // a bare range or a run of single numbers: repeat it whole
             const g = it.f; items.push({ len: 1, f: () => { const o = [], base = g(0); if (base.length) for (let i = 0; i < n && o.length < MAX_THREADS; i++) for (const r of base) o.push({ ...r, v: r.v + i * k }); return o; } });
           } else items.push({ len: it.len, f: s => { const o = [], base = k ? threads(it.f(s)) : it.f(s), L = base.length, each = total(base); for (let i = 0, sum = 0; i < n && each && sum < MAX_THREADS; i++, sum += each) for (let j = 0; j < L; j++) o.push(base[(j + mod(i * k, L)) % L]); return o; } });
-        } else if (t.k === 'word' && Object.hasOwn(POST, t.v.toLowerCase()) && !(t.v === 'by' && !isNum(peek(1)))) {
+        } else if (t.k === 'word' && Object.hasOwn(POST, t.v.toLowerCase()) && !(t.v.toLowerCase() === 'by' && !isNum(peek(1)))) {
           p++; let r = flush(); const w = t.v.toLowerCase();
           if (w === 'mirror') r = r.concat(r.slice(1, -1).reverse());
           else if (w === 'reverse') r = r.slice().reverse();
-          else if (w === 'by') { const k = Math.floor(+toks[p++].v), n = r.length; r = r.map((_, i) => r[(i * k) % n]); }
+          else if (w === 'by') { const k = Math.floor(+toks[p++].v), n = r.length; const used = new Set(); let at = 0; r = r.map(() => { while (used.has(at)) at = (at + 1) % n; used.add(at); const q = r[at]; at = (at + k) % n; return q; }); }
           else if (w === 'shuffle') { const k = isNum(peek()) ? Math.floor(+toks[p++].v) : 1; r = shuffled(mode === 'c' ? r : r, k); }
           else { let k = []; while (isNum(peek())) k = k.concat(rangeAt()); if (!k.length) k = [1, 2, 3, 2]; let o = []; r.forEach((q, i) => { const m = k[i % k.length]; if (mode === 'c') o.push({ ...q, n: q.n * m }); else for (let j = 0; j < m && o.length < MAX_THREADS; j++) o.push(q); }); r = o; }
           done = cap(r);
@@ -219,7 +219,7 @@ const Thrum = (() => {
         if (toks[p] && toks[p].v === '(' && !(w in VARS)) { p++; while (toks[p] && toks[p].v !== ')') { const q = p; args.push(expr(0, d + 1)); if (toks[p] && (toks[p].v === ',' || toks[p].v === '/')) p++; else if (p === q) p++; } p++; }
         const num = args.map(a => Math.floor(a(0, 0)));
         if (w === 'twill') { // twill(2/2) arrives as one division, so read the tokens' numbers
-          let q = p - 1, ns = []; while (q >= 0 && toks[q] !== t) { if (toks[q].k === 'num') ns.unshift(+toks[q].v); q--; } return twillFn(ns.length ? ns : [2, 2]).f;
+          let q = p - 1, ns = []; while (q >= 0 && toks[q] !== t) { if (toks[q]?.k === 'num') ns.unshift(+toks[q].v); q--; } return twillFn(ns.length ? ns : [2, 2]).f;
         }
         if (w === 'satin') return satinFn(num[0] || 8, num[1]).f;
         if (w === 'sateen') { const f = satinFn(num[0] || 8, num[1]).f; return (s, u) => 1 - f(s, u); }

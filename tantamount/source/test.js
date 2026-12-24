@@ -1,6 +1,6 @@
 const{chromium}=require('playwright');const E=require('./engine.js')();const A=(c,m)=>{console.log(c?'ok  ':'FAIL',m);};
 (async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
-const mk=async(o)=>{const c=await b.newContext({viewport:{width:1280,height:800},...o});const p=await c.newPage();p.on('console',m=>m.type()==='error'&&A(0,m.text()));p.on('pageerror',e=>A(0,'page '+e.message));await p.goto('file://'+__dirname+'/tantamount.html');await p.waitForTimeout(400);return p;};
+const mk=async(o)=>{const c=await b.newContext({viewport:{width:1280,height:800},...o});const p=await c.newPage();p.on('console',m=>m.type()==='error'&&A(0,m.text()));p.on('pageerror',e=>A(0,'page '+e.message));await p.goto('file://'+__dirname+'/../tantamount.html');await p.waitForTimeout(400);return p;};
 const at=(p,i)=>p.evaluate(i=>{const[x,y]=__t.XY(i),r=document.getElementById('top').getBoundingClientRect();return[r.left+x/__t.dpr,r.top+y/__t.dpr];},i);
 const click=async(p,i)=>{await p.mouse.click(...await at(p,i));};const txt=(p,s)=>p.textContent(s);
 const idle=p=>p.waitForFunction(()=>!__t.busy,null,{timeout:20000});

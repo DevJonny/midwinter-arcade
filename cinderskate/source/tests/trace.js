@@ -1,4 +1,4 @@
-const {Sim}=require('./sim.js'),{bots}=require('./bots.js'),fs=require('fs'),cp=require('child_process');
+const {Sim}=require('../sim.js'),{bots}=require('./bots.js'),fs=require('fs'),cp=require('child_process');
 // six frames 1.5s apart as a contact sheet: ice grey, water black, slab blue, path orange, foes red
 const S=Sim(+process.argv[2]||1003),b=bots[process.argv[3]||'expert'](),t0=+process.argv[4]||4,gap=+process.argv[5]||1.2;const fr=[];const loss={cold:0,water:0,hurt:0,leap:0},path=[];
 let last=1;while(!S.over&&fr.length<9){const h=S.e.heat,inp=b(S);S.ev.length=0;S.step(inp);const k=S.ev.find(v=>v.k==='hurt')?'hurt':S.ev.find(v=>v.k==='leap')?'leap':S.e.inWater&&S.e.wet>.14?'water':'cold';if(S.e.heat<h)loss[k]+=h-S.e.heat;

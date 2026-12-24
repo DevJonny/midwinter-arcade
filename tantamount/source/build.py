@@ -5,4 +5,4 @@ F='fonts/'
 css=f('Shrikhand',400,F+'shrikhand-latin-400-normal.woff2')+''.join(f('Figtree',w,F+f'figtree-latin-{w}-normal.woff2') for w in(400,600,800))
 h=open('page.html').read()
 h=h.replace('/*FONTS*/',css).replace('/*ENGINE*/',open('engine.js').read()).replace('/*UI*/',open('ui.js').read())
-open('tantamount.html','w').write(h);print(len(h))
+open('../tantamount.html','w').write(h);print(len(h))
