@@ -17,6 +17,7 @@ Games, toys and tools, all made on Christmas Eve 2026.
 | [Tantamount](tantamount/) | Match the size of a rival group exactly and it turns to your side. |
 | [A Word from the Dead](a-word-from-the-dead/) | A séance round one laptop. Somebody at the table is haunted. Work out who. |
 | [The long parish](long-parish/) | A thousand years of one small town, and everybody who ever lived in it. |
+| [Small water](small-water/) | A sealed jar of pond water where soft little creatures really evolve. |
 | [Thrum](thrum/) | A tiny language for a loom. Whatever you type, it weaves. |
 
 ## Run in your terminal

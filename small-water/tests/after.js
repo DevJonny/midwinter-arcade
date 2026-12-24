@@ -1,0 +1,4 @@
+// after.js SEED HALFHOUR MINUTES : what happens next, minute by minute
+const J=require('../src/sim.js'),v8=require('v8'),fs=require('fs');const [,,a,b,m]=process.argv;const s=J.create({seed:1});s.load(v8.deserialize(fs.readFileSync(`/tmp/small-water/state/${a}-${b}.bin`)));
+for(let i=0;i<=+m;i++){const cs=s.C.filter(Boolean),n=cs.length||1,av=f=>(cs.reduce((x,c)=>x+f(c),0)/n).toFixed(2);let al=0,w=0,mo=0;s.algae.forEach(v=>al+=v);s.water.forEach(v=>w+=v);s.mm.forEach(v=>mo+=v);
+if(i%2==0)console.log((s.S.t/60).toFixed(0)+'m n'+cs.length,'mud',s.S.mud.length,'day',s.day().toFixed(2),'alg',al|0,'wat',w|0,'crumb',mo|0,'sick',cs.filter(c=>c.sick>=0).length,'died sick',s.S.sickDeaths,'grown',av(c=>c.n/c.body.length),'y',av(c=>s.y[c.s*14]),'leaf',av(c=>c.gut[0]>.6?1:0),'temp',av(c=>c.g[4]),'fit',av(c=>c.fit),'egg',av(c=>c.g[1]));for(let k=0;k<1800;k++)s.step()}

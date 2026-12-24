@@ -183,6 +183,20 @@
     "used": "Used in Thrum."
    },
    {
+    "name": "Bellota",
+    "by": "The Bellota Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "small-water/src/fonts/OFL-bellota.txt",
+    "used": "Used in Small water."
+   },
+   {
+    "name": "Bellota Text",
+    "by": "The Bellota Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "small-water/src/fonts/OFL-bellota-text.txt",
+    "used": "Used in Small water."
+   },
+   {
     "name": "Averia Serif Libre",
     "by": "Dan Sayers",
     "terms": "SIL Open Font Licence",

@@ -1,0 +1,5 @@
+// shot.js OUT W H MOBILE SEED-MINUTES steps...   runs the page, optionally rushes, runs snippets, takes a picture
+const {chromium}=require('playwright');(async()=>{const [,,out,w,h,mob,rush,...js]=process.argv;const b=await chromium.launch();const c=await b.newContext({viewport:{width:+w,height:+h},deviceScaleFactor:+(process.env.D||1),hasTouch:mob==='1',isMobile:mob==='1'});const p=await c.newPage();p.on('pageerror',e=>console.log('ERR',e.stack.slice(0,400)));p.on('console',m=>console.log('log',m.text()));
+await p.goto('file://'+require('path').resolve(__dirname,'../small-water.html'));await p.waitForTimeout(1200);if(+rush){await p.click('#time button:nth-child(4)');await p.waitForTimeout(+rush*1000);await p.click('#time button:nth-child(2)');await p.waitForTimeout(600)}
+for(const s of js){if(/^\d+$/.test(s)){await p.waitForTimeout(+s);continue}if(s.endsWith('.png')){await p.screenshot({path:s});continue}const r=await p.evaluate(s);if(r!==undefined&&typeof r!=='object')console.log(r)}
+await p.waitForTimeout(300);await p.screenshot({path:out});await b.close()})()

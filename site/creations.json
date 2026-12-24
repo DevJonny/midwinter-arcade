@@ -18,6 +18,7 @@
     { "id": "a-word-from-the-dead", "floor": "browser", "name": "A Word from the Dead", "page": "a-word-from-the-dead.html", "line": "A séance round one laptop. Somebody at the table is haunted. Work out who.", "tag": "Party game for 3 to 8",
       "more": [{ "text": "How to host it", "repo": "a-word-from-the-dead/HOSTING.md" }] },
     { "id": "long-parish", "floor": "browser", "name": "The long parish", "page": "long-parish.html", "line": "A thousand years of one small town, and everybody who ever lived in it.", "tag": "Simulation" },
+    { "id": "small-water", "floor": "browser", "name": "Small water", "page": "small-water.html", "line": "A sealed jar of pond water where soft little creatures really evolve. Tilt it, warm it, shade it and follow a family.", "tag": "Evolving life" },
     { "id": "thrum", "floor": "browser", "name": "Thrum", "page": "thrum.html", "line": "A tiny language for a loom. Whatever you type, it weaves.", "tag": "Toy" },
 
     { "id": "light-fingers", "floor": "terminal", "name": "Light Fingers", "line": "One thief, one night, a different museum every time. Nothing moves until you do.", "tag": "Stealth roguelike",
@@ -50,6 +51,5 @@
       "needs": "an Apple silicon Mac, and git", "run": ["mkdir -p ~/.local/bin && cp ~/Downloads/git-dig ~/.local/bin/", "chmod +x ~/.local/bin/git-dig", "xattr -d com.apple.quarantine ~/.local/bin/git-dig", "export PATH=\"$HOME/.local/bin:$PATH\"", "git dig"] },
 
     { "id": "underwinter", "floor": "paper", "name": "Underwinter", "line": "Dig a burrow with two dice and a pencil, and get everyone fed before the snow.", "tag": "Four pages of A4", "files": ["underwinter.pdf"], "opens": "underwinter.pdf" }
-  ],
-  "coming": { "floor": "browser", "name": "Not lit yet", "line": "A jar of evolving life is moving in here." }
+  ]
 }
