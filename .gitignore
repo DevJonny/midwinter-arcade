@@ -5,3 +5,4 @@ artifacts/
 .idea/
 .DS_Store
 publish/
+node_modules/

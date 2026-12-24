@@ -39,3 +39,7 @@ jobs:
           path: artifacts/site
       - id: deploy
         uses: actions/deploy-pages@v5
+      - name: Play the live page
+        run: |
+          npm install --no-save --prefix .github/scripts playwright-core
+          node .github/scripts/check-live.js "${{ steps.deploy.outputs.page_url }}"
