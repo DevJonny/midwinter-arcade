@@ -20,7 +20,7 @@ server.listen(0, async () => {
       page.on('response', r => { if (r.status() >= 400 && r.url().startsWith(home)) bad.push(`${name}: ${r.status()} ${r.url()}`); });
       await page.goto(url, { waitUntil: 'load' }); await page.waitForTimeout(1500);
       // the C# programs take a moment to load, and are ready once they have drawn something
-      if (await page.$('#cells')) await page.waitForFunction(() => window.terminal && document.getElementById('card').hidden && terminal.text().trim(), null, { timeout: 60000 }).catch(() => bad.push(`${name} on ${size}: never started`));
+      if (await page.$('link[href$="terminal/terminal.css"]')) await page.waitForFunction(() => window.terminal && document.getElementById('card').hidden && terminal.text().trim(), null, { timeout: 60000 }).catch(() => bad.push(`${name} on ${size}: never started`));
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (wide > 1) bad.push(`${name} on ${size}: scrolls sideways by ${wide}px`);
       if (shots) await page.screenshot({ path: path.join(shots, `${name.replace(/\W+/g, '_')}-${size}.png`), fullPage: name === 'front' || !!(await page.$('.room')) });
