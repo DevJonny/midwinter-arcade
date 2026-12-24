@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <Import Project="../../terminal/web.props" />
+  <ItemGroup>
+    <Compile Include="../backtrack.cs" />
+  </ItemGroup>
+</Project>

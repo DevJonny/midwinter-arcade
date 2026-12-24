@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <Import Project="../../terminal/web.props" />
+  <PropertyGroup>
+    <InvariantTimezone>true</InvariantTimezone>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../paternoster.cs" />
+  </ItemGroup>
+</Project>

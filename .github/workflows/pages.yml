@@ -27,14 +27,19 @@ jobs:
             dotnet build "$f"
           done
           cd git-dig/source && go vet . && go build -o /dev/null .
-      - name: Compile Skerrylight for the browser
+      - name: Compile the C# programs for the browser
         run: |
           dotnet workload install wasm-tools
-          dotnet publish skerrylight/web/skerrylight-web.csproj -c Release -o artifacts/web
+          for id in skerrylight light-fingers paternoster overhead backtrack; do
+            dotnet publish "$id/web/$id-web.csproj" -c Release -o "artifacts/web/$id"
+          done
       - name: Put the site together
         run: |
           node site/build.js artifacts/site
-          cp -r artifacts/web/wwwroot artifacts/site/skerrylight
+          cp -r artifacts/web/skerrylight/wwwroot artifacts/site/skerrylight
+          for id in light-fingers paternoster overhead backtrack; do
+            cp -r "artifacts/web/$id/wwwroot/_framework" "artifacts/site/$id/"
+          done
       - name: Check every page
         run: |
           npm install --no-save --prefix .github/scripts playwright-core

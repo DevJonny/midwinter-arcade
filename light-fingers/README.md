@@ -8,7 +8,11 @@ Creep through a museum at night, take what you came for and get out of a window.
 
 Every museum has a name, and the same name always gives the same museum. Each one has been robbed unseen by the game before it is offered to you, and you can watch how afterwards.
 
-## How to start
+## In a browser
+
+[Open it here](https://devjonny.github.io/midwinter-arcade/light-fingers/), with nothing to install. It has buttons for phones. The page in `web/` runs the same `.cs` file, compiled to WebAssembly.
+
+## In a terminal
 
 You need the .NET SDK, version 11.
 

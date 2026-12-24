@@ -1,4 +1,5 @@
-// Opens the published game, starts a night and checks that the clock moves.
+// Opens the published Skerrylight, starts a night and checks that the clock moves. Then checks that the
+// other C# programs start and answer a key.
 // Usage: node check-live.js <url>
 const { chromium } = require('playwright-core');
 
@@ -15,5 +16,11 @@ const { chromium } = require('playwright-core');
   const before = await page.textContent('#clock');
   await page.waitForFunction(t => document.getElementById('clock').textContent !== t, before, { timeout: 30000 });
   console.log('night running:', before, 'to', await page.textContent('#clock'), 'mode', await page.getAttribute('#app', 'data-mode'));
+  for (const [id, key] of [['light-fingers', '?'], ['paternoster', '\r'], ['overhead', '?'], ['backtrack', '\r']]) {
+    await page.goto(new URL(id + '/', process.argv[2]).href);
+    await page.waitForFunction(() => window.terminal && document.getElementById('card').hidden && terminal.text().trim(), null, { timeout: 60000 });
+    const first = await page.evaluate(() => terminal.text()); await page.evaluate(k => terminal.send(k), key);
+    await page.waitForFunction(t => terminal.text() !== t, first, { timeout: 15000 }); console.log(id, 'runs');
+  }
   await browser.close();
 })().catch(e => { console.error(e.message); process.exit(1); });
