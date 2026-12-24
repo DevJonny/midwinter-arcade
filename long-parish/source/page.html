@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The long parish</title>
+<meta name="claude:search" content="A small invented town that lives through a thousand simulated years, drawn as an illustrated map you can zoom. Drag a timeline to watch it grow, flood, burn and rebuild, then click any house, person, lane, tree or object to ask who, why and what became of them. Every answer follows real causes in the simulation. A town simulator, history generator and living map, a little like Dwarf Fortress legends or a family saga.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/*FONTS*/
+:root{color-scheme:light;--bg:#f7f8f3;--ink:#1f2f2a;--soft:#5b6a62;--line:#d5dbcf;--hot:#b32443;--fill:#e6ebdf;--sec:#efe6f0;--secink:#5c3a63}
+:root.night{color-scheme:dark;--bg:#1b2333;--ink:#ece8da;--soft:#a6afbd;--line:#36415a;--hot:#ff8f9c;--fill:#28324a;--sec:#33294a;--secink:#dcc4ea}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.42 Alegreya,Georgia,serif;overflow:hidden}
+button,input{font:500 16px/1.2 "Alegreya Sans",system-ui,sans-serif;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:2.5px solid var(--hot);outline-offset:2px;border-radius:3px}
+#app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:minmax(0,1fr) auto}
+#map{position:relative;overflow:hidden;background:#a4b276;touch-action:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+#cv.over{cursor:pointer}#cv.drag{cursor:grabbing}
+#head{position:absolute;left:24px;top:16px;pointer-events:none;color:#1c2a25;text-shadow:0 0 16px #eef2df,0 0 6px #eef2df,0 0 3px #eef2df,0 0 2px #eef2df}
+.night #head{color:#f3eedd;text-shadow:0 0 16px #141c30,0 0 6px #141c30,0 0 3px #141c30}
+#year{font-weight:800;font-size:clamp(56px,8vw,104px);line-height:.86;font-feature-settings:"lnum","tnum";letter-spacing:-.02em}
+#name{margin:0 0 4px;font-weight:700;font-size:clamp(22px,2.4vw,31px);line-height:1.05}
+#pop{font-style:italic;font-size:18px;margin-top:6px}
+#tools{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:6px}
+#tools button{width:44px;height:44px;border-radius:50%;background:var(--bg);font-size:20px;box-shadow:0 1px 5px #0004}
+#cap{position:absolute;left:0;right:0;bottom:0;padding:44px 24px 14px;font-size:clamp(18px,1.75vw,23px);line-height:1.25;color:#fbfaf0;background:linear-gradient(#17241f00,#17241fd9 62%);pointer-events:none;opacity:0;transition:opacity .4s}
+#cap p{margin:0;max-width:46em}#cap b{font-weight:700;margin-right:.45em;font-feature-settings:"lnum"}
+#tip{position:absolute;padding:3px 9px;border-radius:4px;background:#1f2f2aee;color:#fbfaf0;font:500 15px/1.3 "Alegreya Sans",sans-serif;pointer-events:none;white-space:nowrap;display:none;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+#time{grid-column:1;padding:8px 16px 12px 12px;display:flex;gap:12px;align-items:center;border-top:1px solid var(--line)}
+#play{flex:none;width:52px;height:52px;border-radius:50%;background:var(--hot);color:#fff;display:grid;place-items:center}
+.night #play{color:#1b2333}
+#play svg{width:22px;height:22px;fill:currentColor}
+#speed{flex:none;width:62px;height:44px;border:1.5px solid var(--line);border-radius:22px;font-size:15px}
+#tl{flex:1;height:74px;touch-action:none;cursor:ew-resize;display:block;width:100%}
+#side{grid-column:2;grid-row:1/3;border-left:1px solid var(--line);display:flex;flex-direction:column;background:var(--bg)}
+#tabs{display:flex;gap:2px;padding:10px 14px 0;border-bottom:1px solid var(--line);align-items:end}
+#tabs button{padding:10px 11px 11px;border-bottom:3px solid transparent;margin-bottom:-1px;color:var(--soft);min-height:44px}
+#tabs button[aria-selected=true]{color:var(--ink);border-color:var(--hot)}
+#body{flex:1;overflow-y:auto;padding:16px 22px 48px;overscroll-behavior:contain}
+h2{font-weight:800;font-size:33px;line-height:1.04;margin:2px 0 4px;text-wrap:balance}
+h3{font-weight:700;font-style:italic;font-size:20px;line-height:1.2;margin:26px 0 6px}
+p{margin:0 0 10px}.soft{color:var(--soft)}.big{font-size:19px;line-height:1.38}
+a,.lk{color:inherit;text-decoration:underline;text-decoration-color:var(--hot);text-decoration-thickness:1.5px;text-underline-offset:2.5px;cursor:pointer;font:inherit;display:inline;text-align:left}
+a:hover,.lk:hover{color:var(--hot)}
+ol,ul{list-style:none;margin:0;padding:0}
+.ev{display:grid;grid-template-columns:50px minmax(0,1fr);padding:7px 0;gap:0 4px;border-top:1px solid var(--line)}
+.ev:first-child{border-top:0}
+.ev>.y{font:700 16px/1.45 Alegreya,serif;font-feature-settings:"lnum","tnum";text-align:left;align-self:start;color:var(--hot);min-height:24px}
+.ev .w{display:flex;gap:14px;margin-top:2px}.ev .w button{font-size:14.5px;color:var(--soft);padding:4px 0;border-bottom:1px dotted var(--soft)}.ev .w button:hover,.ev .w button[aria-expanded=true]{color:var(--hot);border-color:var(--hot)}
+.ev ol{grid-column:1/3;margin:4px 0 4px 10px;padding-left:12px;border-left:2px solid var(--hot)}
+.ev.five>div{font-size:19px;line-height:1.34}
+.ev.sec{background:var(--sec);color:var(--secink);margin:2px -10px;padding:8px 10px;border:0;border-radius:5px}
+.ev.sec small{display:block;font:italic 15px/1.3 Alegreya,serif;opacity:.85}
+.gap{padding:3px 0 5px 54px;font-style:italic;color:var(--soft);font-size:16px}
+.story{display:block;width:100%;text-align:left;padding:13px 0;border-top:1px solid var(--line)}
+.story:first-of-type{border-top:0}.story b{display:block;font:700 21px/1.15 Alegreya,serif}.story span{font:400 16.5px/1.35 Alegreya,serif;color:var(--soft)}.story:hover b{color:var(--hot)}
+.act{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.act button,.btn{min-height:42px;padding:8px 15px;border-radius:21px;background:var(--fill)}
+.act button.on,.act button:hover,.btn:hover{background:var(--hot);color:var(--bg)}
+input[type=text]{width:100%;height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:6px;background:transparent;font-size:17px}
+input:focus{border-color:var(--hot);outline:0}
+.list li{padding:5px 0;display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}.list li:first-child{border:0}.list li>span:last-child{color:var(--soft);white-space:nowrap;font-feature-settings:"lnum"}
+#load{position:fixed;inset:0;background:#24382f;color:#f3f1e2;display:grid;place-content:center;justify-items:center;text-align:center;z-index:9;transition:opacity .7s}
+#load b{font-weight:800;font-size:clamp(96px,20vw,220px);line-height:.85;font-feature-settings:"lnum","tnum"}
+#load p{font-style:italic;font-size:22px;margin:18px 0 0}
+#load.off{opacity:0;pointer-events:none}
+svg.tune{width:100%;height:92px;display:block;margin:8px 0}
+@media(max-width:860px){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:46% auto minmax(0,1fr)}#side{grid-column:1;grid-row:3;border:0;border-top:1px solid var(--line)}#time{grid-row:2;padding:6px 10px}#head{left:14px;top:10px}#pop{font-size:16px;margin-top:2px}#year{font-size:54px}#cap{padding:30px 14px 8px;font-size:16.5px}#tl{height:52px}#play{width:44px;height:44px}#speed{width:50px}#tools{right:8px;top:8px}#tools .far{display:none}#body{padding:12px 16px 40px}#tabs{padding-top:2px}}
+@media(prefers-reduced-motion:reduce){#cap,#load{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map"><canvas id="cv" aria-label="The town, seen from the south. Drag to move, scroll to zoom, click anything to ask about it."></canvas>
+    <div id="head"><h1 id="name"></h1><div id="year"></div><div id="pop"></div></div>
+    <div id="tools"><button id="zin" class="far" title="Closer (+)" aria-label="Closer">+</button><button id="zout" class="far" title="Further (−)" aria-label="Further">−</button><button id="night" title="Night or day (N)" aria-label="Night or day"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500z"/></svg></button></div>
+    <div id="cap" aria-live="off"><p></p></div><div id="tip"></div></div>
+  <div id="time"><button id="play" aria-label="Play or pause (space)"></button><button id="speed" title="How fast the years go"></button><canvas id="tl" tabindex="0" role="slider" aria-label="Year" aria-valuemin="1026" aria-valuemax="2026"></canvas></div>
+  <div id="side"><div id="tabs" role="tablist"><button data-tab="now" role="tab">Chronicle</button><button data-tab="stories" role="tab">Stories</button><button data-tab="find" role="tab">Find</button><button data-tab="town" role="tab">Other towns</button></div><div id="body"></div></div>
+</div>
+<div id="load"><b>1026</b><p>Five families stop by a river.</p></div>
+<!--SCRIPTS-->
+</body>
+</html>

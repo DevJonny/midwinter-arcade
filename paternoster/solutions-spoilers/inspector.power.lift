@@ -1,0 +1,11 @@
+go call
+open 1
+if rider <> inspector
+  set a want
+go a
+open
+if aboard
+  if rider <> inspector
+    set a want
+  go a
+  open

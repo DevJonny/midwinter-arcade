@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');
+module.exports=async(f,o={})=>{const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});const p=await b.newPage({viewport:{width:1440,height:860},...o});p.errs=[];p.on('pageerror',e=>{p.errs.push(e.message)});p.on('console',m=>{if(m.type()==='error'&&!/net::|Failed to load/.test(m.text()))p.errs.push(m.text())});await p.route(/fonts\.g/,r=>r.abort());await p.goto('file://'+__dirname+'/../index.html');await p.waitForTimeout(400);try{await f(p,b)}finally{console.log('errors',p.errs);await b.close()}};

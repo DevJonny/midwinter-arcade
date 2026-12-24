@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');
+module.exports=async(f,o={})=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1440,height:790},...o});p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));p.on('console',m=>{if(m.type()==='error')p.errs.push(m.text())});await p.addInitScript(()=>{window.KEEP=1});await p.goto('file://'+__dirname+'/../../a-word-from-the-dead.html');await p.waitForTimeout(300);try{await f(p,b)}finally{console.log('errors',p.errs);await b.close()}};

@@ -1,0 +1,15 @@
+set a want
+if not aboard
+  set a call
+if rider = reflection
+  set a top + 1 - want
+if rider = inspector
+  set a c
+else if aboard
+  set c a
+if a > floor and sun <> floor + 1
+  up
+else if a < floor and sun <> floor - 1
+  down
+else if a = floor and there a and here <> something
+  open 1 - aboard

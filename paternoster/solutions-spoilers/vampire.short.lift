@@ -1,0 +1,9 @@
+if not aboard
+  go call
+  open 1
+else if want > floor and sun <> floor + 1
+  up
+else if want < floor and sun <> floor - 1
+  down
+else if want = floor
+  open

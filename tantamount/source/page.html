@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tantamount</title>
+<meta name="claude:search" content="Tantamount is an original two-player abstract strategy board game on a hexagonal board. Place glossy plum or cream stones that melt together into groups; match the exact size of a touching group and it turns to your colour. Play six computer opponents or a friend on the same screen, with a five-step playable lesson. A cousin of Go, Reversi and Hex.">
+<style>
+/*FONTS*/
+:root{color-scheme:light;--ground:#ee7a5c;--plate:#f79274;--ink:#2a0f33;--plum:#2f1140;--cream:#ffeccb;--mark:#0a6f7d;--soft:#ffd9c6}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--ground:#a9442f;--plate:#bd543c;--ink:#fff1dc;--mark:#7deaf0;--soft:#7f2c1d}}
+:root[data-theme=dark]{--ground:#a9442f;--plate:#bd543c;--ink:#fff1dc;--mark:#7deaf0;--soft:#7f2c1d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 372px;min-height:100vh}
+main{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px 20px 16px;gap:10px;position:sticky;top:0;height:100vh}
+aside{background:#2f1140;color:#ffeccb;padding:26px 26px 30px;display:flex;flex-direction:column;gap:20px}
+h1{font:400 46px/1 Shrikhand,Georgia,serif;margin:0;letter-spacing:.2px}
+h2{font-size:17px;line-height:1.3;margin:0 0 8px;font-weight:800}
+p{margin:0}
+.score{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center;width:min(100%,620px)}
+.side{display:flex;align-items:center;gap:12px;font-weight:600;line-height:1.2}
+.side:last-child{flex-direction:row-reverse;text-align:right}
+.side b{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;font-size:26px;font-weight:800;flex:none;font-variant-numeric:tabular-nums;transition:box-shadow .2s}
+#pA b{background:var(--plum);color:var(--cream);background:#2f1140;color:#ffeccb}#pB b{background:#ffeccb;color:#2f1140}
+.side.on b{box-shadow:0 0 0 4px var(--ground),0 0 0 7px var(--mark)}
+#left{font-size:14px;text-align:center;line-height:1.25}
+#stage{position:relative;width:min(100%,calc((100vh - 226px)*1.12));aspect-ratio:1.12;touch-action:manipulation}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#top{outline:none;border-radius:20px}#top:focus-visible{outline:3px solid var(--mark);outline-offset:-3px}
+#say{min-height:52px;text-align:center;font-size:18px;line-height:1.4;font-weight:600;max-width:600px;display:grid;place-items:center}
+button{font:600 16px/1.2 Figtree,system-ui,sans-serif;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;border-radius:22px;padding:10px 18px}
+button:focus-visible,input:focus-visible{outline:3px solid #7deaf0;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.main{background:#ffeccb;color:#2f1140}.line{box-shadow:inset 0 0 0 2px currentColor}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+#under .line{padding:10px 16px}
+.foes{display:grid;gap:4px;margin:0 -10px}
+.foes button{display:grid;grid-template-columns:46px 1fr auto;gap:12px;align-items:center;text-align:left;border-radius:16px;padding:6px 10px;font-weight:400;font-size:15px}
+.foes button:hover{background:#432056}.foes button[aria-pressed=true]{background:#ffeccb;color:#2f1140}
+.foes strong{display:block;font-size:17px;font-weight:800}.foes svg{width:46px;height:46px;display:block}
+.foes i{font-style:normal;font-size:14px;font-variant-numeric:tabular-nums}
+.set{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.seg{display:flex;background:#432056;border-radius:22px}.seg button{padding:8px 15px;font-size:15px}.seg button[aria-pressed=true]{background:#ffeccb;color:#2f1140}
+label.set{cursor:pointer}input[type=checkbox]{appearance:none;width:52px;height:30px;border-radius:15px;background:#5c3673;margin:0;position:relative;cursor:pointer;flex:none}
+input[type=checkbox]::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#ffeccb;left:4px;top:4px;transition:left .15s}
+input[type=checkbox]:checked{background:#0d8896}input[type=checkbox]:checked::after{left:26px}
+.rules{display:grid;gap:8px}
+#look{width:min(100%,620px);display:none}#look.on{display:block}
+#app.over #stage{width:min(100%,calc((100vh - 340px)*1.12))}#look svg{display:block;width:100%;height:92px;border-radius:14px;touch-action:none;cursor:ew-resize}
+#look p{font-size:15px;margin-top:6px;text-align:center}
+#lesson{display:none;flex-direction:column;gap:14px}.teach #lesson{display:flex}.teach .play{display:none}
+.dots{display:flex;gap:8px}.dots span{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 2px #ffeccb}.dots .d{background:#ffeccb}
+.teach .score{visibility:hidden}
+@media(max-width:920px){#app{grid-template-columns:minmax(0,1fr);min-height:0}#app.over #stage{width:min(100%,680px)}main{padding:14px 12px 20px;position:static;height:auto}#stage{width:min(100%,680px)}aside{padding:24px 20px 40px}.teach aside{order:-1;padding:18px 20px}.teach .score{display:none}.foes{margin:0 -6px}}
+@media(max-width:480px){.side span{font-size:14px}.side b{width:48px;height:48px;font-size:22px}#say{font-size:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="app">
+<main>
+  <div class="score"><div class="side" id="pA"><b>0</b><span></span></div><div id="left"></div><div class="side" id="pB"><b>0</b><span></span></div></div>
+  <div id="stage"><canvas id="gl"></canvas><canvas id="top" tabindex="0" role="application" aria-label="Board. Arrow keys move, Enter places a stone."></canvas></div>
+  <div id="say" aria-live="polite"></div>
+  <div id="look"><svg id="graph" role="img" aria-label="Chance of winning through the game"></svg><p id="turn"></p></div>
+  <div class="row play" id="under"><button class="line" id="undo">Undo</button><button class="line" id="hint">Suggest a move</button><button class="line" id="swap">Play the other side</button></div>
+</main>
+<aside>
+  <h1>Tantamount</h1>
+  <section id="lesson"><div class="dots" id="dots"></div><h2 id="lt" style="margin:0;font-size:22px"></h2><p id="lp"></p><div class="row"><button class="main" id="next">Next</button><button class="line" id="again">Try again</button><button id="skip">Leave the lesson</button></div></section>
+  <section class="rules play"><p>Place one stone on any empty hollow. Touching stones of one colour are a group.</p><p><b>If your stone makes a group exactly as big as a rival group it touches, that group turns to your colour.</b> The bigger group may then match another, and so on.</p><p>When the board is full, most stones wins.</p></section>
+  <div class="row play"><button class="main" id="new">New game</button><button class="line" id="learn">Learn by playing</button></div>
+  <section class="play"><h2>Play against</h2><div class="foes" id="foes"></div></section>
+  <section class="play">
+    <div class="set"><span>Board</span><span class="seg" id="size"><button data-r="4">37 hollows</button><button data-r="5">61 hollows</button></span></div>
+    <label class="set"><span>Show what a move would do</span><input type="checkbox" id="help"></label>
+    <label class="set"><span>Sound</span><input type="checkbox" id="snd"></label>
+  </section>
+</aside>
+</div>
+<script id="engine">
+/*ENGINE*/
+</script>
+<script id="fs" type="x-shader">#version 300 es
+precision highp float;
+// One pass: hollows, shadow, and two liquids. Stones are discs, neighbours of one colour are joined
+// by bridges, and everything is blended with a soft minimum so groups look poured.
+uniform vec2 px;uniform float S,R,T;uniform vec2 mid,light;uniform vec3 bg,plate;uniform vec4 cel[121];out vec4 o;
+const vec2 D[6]=vec2[6](vec2(1,0),vec2(0,1),vec2(-1,1),vec2(-1,0),vec2(0,-1),vec2(1,-1));
+vec2 xy(vec2 h){return vec2(h.x+h.y*.5,h.y*.8660254);}
+vec4 at(vec2 h){return max(abs(h.x),abs(h.y))>5.?vec4(0):cel[int(h.x+5.5)+int(h.y+5.5)*11];}
+vec2 near(vec2 p){float r=p.y/.8660254,q=p.x-r*.5,s=-q-r;float a=round(q),b=round(r),c=round(s);vec3 d=abs(vec3(a-q,b-r,c-s));if(d.x>d.y&&d.x>d.z)a=-b-c;else if(d.y>d.z)b=-a-c;return vec2(a,b);}
+const float K=13.;
+void add(inout vec3 f,vec2 p,vec2 a,vec2 b,float r){vec2 e=b-a;float h=clamp(dot(p-a,e)/max(dot(e,e),1e-5),0.,1.);vec2 v=p-a-e*h;float l=length(v);float w=exp(-K*(l-r));f.x+=w;f.yz+=w*v/max(l,1e-4);}
+void liquid(vec2 p,out vec3 A,out vec3 B){
+  vec2 h=near(p);vec4 c[7];vec2 x[7];c[6]=at(h);x[6]=xy(h);A=B=vec3(0);
+  for(int i=0;i<6;i++){c[i]=at(h+D[i]);x[i]=xy(h+D[i]);}
+  for(int i=0;i<7;i++){if(c[i].x>.01)add(A,p,x[i],x[i],.41*c[i].x);if(c[i].y>.01)add(B,p,x[i],x[i],.41*c[i].y);}
+  for(int i=0;i<6;i++){int j=(i+1)%6;
+    float m=min(c[6].x,c[i].x);if(m>.3)add(A,p,x[6],x[i],.27*smoothstep(.3,1.,m));
+    m=min(c[6].y,c[i].y);if(m>.3)add(B,p,x[6],x[i],.27*smoothstep(.3,1.,m));
+    m=min(c[j].x,c[i].x);if(m>.3)add(A,p,x[j],x[i],.27*smoothstep(.3,1.,m));
+    m=min(c[j].y,c[i].y);if(m>.3)add(B,p,x[j],x[i],.27*smoothstep(.3,1.,m));}
+  A=vec3(A.x>0.?-log(A.x)/K:9.,A.x>0.?A.yz/A.x:vec2(0));B=vec3(B.x>0.?-log(B.x)/K:9.,B.x>0.?B.yz/B.x:vec2(0));}
+float hexd(vec2 p,float r){p=abs(p);return max(p.y,p.x*.8660254+p.y*.5)-r;}
+void main(){
+  vec2 p=(vec2(gl_FragCoord.x,px.y-gl_FragCoord.y)-mid)/S;float aa=1.2/S;
+  vec2 lp=light-p;vec3 L=normalize(vec3(lp*.35+vec2(-.35,-.55),1.5));
+  // board
+  float e=hexd(p,(R-1.)*.866+.42)-.24;
+  vec3 c=bg;
+  c*=1.-.30*smoothstep(.24,-.12,hexd(p-vec2(.03,.12),(R-1.)*.866+.42)-.24);
+  vec3 pl=plate*(1.+.05*dot(normalize(lp+vec2(.001)),vec2(0,-1))*0.)+.05*exp(-dot(lp,lp)*.05);
+  pl+=.10*smoothstep(.07,.0,abs(e+.05))*(p.y<0.?1.:-.6);
+  c=mix(c,pl,smoothstep(aa,-aa,e));
+  vec2 h=near(p);vec4 cc=at(h);
+  if(cc.w>.5){vec2 v=p-xy(h);float l=length(v);float w=smoothstep(.36+aa,.36-aa,l);
+    float sh=dot(v/.36,normalize(vec2(-.5,-.8)));vec3 hol=bg*(.86-.30*sh*smoothstep(.05,.36,l));
+    hol+=vec3(.05,.12,.12)*cc.z;c=mix(c,hol,w);c+=.10*smoothstep(.035,.0,abs(l-.375))*smoothstep(-.1,1.,-sh);}
+  // shadow, then liquids
+  vec3 A,B,A2,B2;liquid(p,A,B);
+  if(min(A.x,B.x)>-.02){vec2 off=vec2(.07,.13)-.012*lp;liquid(p-off,A2,B2);float s=min(A2.x,B2.x);c*=1.-.5*smoothstep(.10,-.12,s);}
+  float d=min(A.x,B.x);
+  if(d<aa){bool lite=B.x<A.x;vec3 f=lite?B:A;
+    float s=clamp(-f.x/.26,0.,1.),u=1.-s;u=u*u*(1.6-.6*u);
+    vec3 n=normalize(vec3(f.yz*u*1.05,sqrt(max(.02,1.-u*u))));
+    float gap=abs(A.x-B.x);
+    vec3 base=lite?vec3(1.,.905,.745):vec3(.155,.045,.215);
+    float df=max(dot(n,L),0.);vec3 r=reflect(vec3(0,0,-1),n);
+    vec3 col=base*(lite?.74+.36*df:.55+.65*df);
+    if(lite)col=mix(col,vec3(.93,.52,.36),.45*pow(u,3.));else col+=vec3(.42,.10,.30)*pow(u,2.5)*.55;
+    vec3 H=normalize(L+vec3(0,0,1));float sp=pow(max(dot(n,H),0.),lite?90.:70.);
+    // a window reflected in the glaze
+    vec2 w=(r.xy-L.xy*1.35)*mat2(.94,.34,-.34,.94);float win=smoothstep(.34,.26,abs(w.x))*smoothstep(.24,.17,abs(w.y))*smoothstep(.015,.04,abs(w.x))*step(.12,u);
+    float sky=smoothstep(.1,-1.,r.y)*u;
+    col+=(lite?.30:.42)*win+sky*(lite?.16:.17)+sp*(lite?.25:.30);
+    col+=(lite?.0:.10)*vec3(1.,.55,.45)*smoothstep(.2,1.,r.y)*u;
+    c=mix(c,col,smoothstep(aa,-aa,d));
+  }
+  o=vec4(c,1);
+}
+</script>
+<script>
+{
+/*UI*/
+}
+</script></body></html>

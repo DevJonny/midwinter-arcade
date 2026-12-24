@@ -1,0 +1,3 @@
+const {Sim}=require('../sim.js');const autopilot=new Function(require('fs').readFileSync(__dirname+'/../pilot.js','utf8')+';return autopilot')();
+const mul=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const from=+process.argv[2],n=+process.argv[3];for(let i=from;i<from+n;i++){const S=Sim(i),b=autopilot(mul(i));let hi=[];while(!S.over){S.step(b(S));for(const v of S.ev)if(v.k==='close'&&v.n>2)hi.push(v.n+'@'+(S.t|0));S.ev.length=0}console.log(S.score,'seed',i,S.t.toFixed(0)+'s',S.over,S.cause,'big',S.biggest,Object.keys(S.seen).join(),hi.join(' '))}

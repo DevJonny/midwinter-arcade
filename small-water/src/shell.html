@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Small water</title>
+<meta name="claude:search" content="A sealed jar of pond water where soft little creatures really evolve. You watch from outside, tilt it, warm it, shade it, drop in crumbs, lift a creature out to see how it is built, walk back through its ancestors and follow families as they rise and die out. A tall green glass jar on a pink plaster wall. An artificial life simulation or evolution sandbox.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/*FONTS*/
+:root{color-scheme:light;--wall:#eaa898;--ink:#3a1220;--ox:#7b2b3c;--glass:#103b34;--glass2:#1a4f46;--pale:#e6f4e4;--dim:#a9ccbd;--lime:#dff06b;--rose:#ffb9a8}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--wall);color:var(--ink);font:16px/1.5 "Bellota Text","Trebuchet MS",sans-serif;overflow:hidden}
+h1,h2,h3{font-family:Bellota,"Trebuchet MS",sans-serif;line-height:1.08;margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+main{display:grid;height:100%;grid-template-columns:minmax(0,1fr) 420px}
+#stage{position:relative;overflow:hidden;touch-action:none}
+#jar{position:absolute;inset:0;width:100%;height:100%;display:block}
+#head{position:absolute;left:24px;top:18px;pointer-events:none;width:150px}
+h1{font-size:46px}
+#stat{margin:4px 0 0;font-size:16px}
+#say{position:absolute;left:50%;top:22px;transform:translateX(-50%);width:min(440px,92%);display:grid;gap:8px;pointer-events:none;z-index:3}
+#say p{margin:0;background:var(--ink);color:#ffe9e2;padding:10px 16px;border-radius:14px;font-size:16px;line-height:1.35;animation:in .4s}
+@keyframes in{from{opacity:0;transform:translateY(-10px)}}
+#hands{position:absolute;left:0;right:0;bottom:0;padding:10px 14px 14px;display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;color:#ffe9e2;background:#7b2b3c}
+#whole{position:absolute;left:18px;top:18px;z-index:2}.near #head{display:none}#stage:not(.near) #whole{display:none}
+.row{display:flex;gap:4px;align-items:center}
+.row button{min-height:52px;min-width:62px;padding:4px 8px;border-radius:12px;font-size:14px;line-height:1.15;display:grid;justify-items:center;align-content:center;gap:1px}
+.row button:hover{background:#ffffff1c}
+.row button[aria-pressed=true]{background:var(--lime);color:var(--ink)}
+.row svg{width:26px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#time button{min-width:46px;font-size:16px;min-height:52px}
+#panel{background:var(--glass);color:var(--pale);display:flex;flex-direction:column;min-height:0}
+nav{display:flex;padding:10px 12px 0;gap:2px;flex:none}
+nav button{flex:1;min-height:44px;padding:6px 4px;border-radius:12px 12px 0 0;color:var(--dim);font-weight:700}
+nav button[aria-selected=true]{background:var(--glass2);color:var(--pale)}
+#body{flex:1;overflow:auto;background:var(--glass2);padding:18px 20px 40px;overscroll-behavior:contain}
+#body section{display:none}#body section.on{display:block}
+#body p{margin:0 0 12px;max-width:62ch}
+#body h2{font-size:28px;margin-bottom:4px}
+#body h3{font-size:20px;margin:22px 0 8px}
+.sub{color:var(--dim)}
+#dish{display:block;width:100%;height:280px;border-radius:16px;background:#d7ebc9;margin:0 0 12px}
+.act{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.act button,.b{min-height:44px;padding:8px 14px;border-radius:12px;background:var(--glass);color:var(--pale);font-weight:700}
+.act button.go,.b.go{background:var(--lime);color:var(--ink)}
+.act button:disabled{opacity:.45;cursor:default}
+.act input{flex:1 1 130px;min-height:44px;font-size:16px;border:2px solid var(--dim);border-radius:12px;background:var(--glass);color:var(--pale);padding:6px 12px}
+#strip{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 10px}
+#strip button{flex:none;width:92px;background:#d7ebc9;color:var(--ink);border-radius:12px;padding:4px 4px 6px;font-size:13px;line-height:1.2;border:3px solid transparent}
+#strip button[aria-pressed=true]{border-color:var(--lime)}
+#strip canvas,.kinds canvas{display:block;width:100%;height:64px}
+.kinds{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.kinds button{width:100%;display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;background:var(--glass);border-radius:12px;padding:0 14px 0 0;min-height:56px;overflow:hidden}
+.kinds canvas{width:84px;height:56px;background:#d7ebc9}
+.kinds b{font-size:17px}.kinds i{font-style:normal;font-size:22px;font-weight:700}
+.kinds small{display:block;font-size:14px;color:var(--dim);line-height:1.25}
+#dishes{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin:0 0 8px}
+#dishes span{height:46px;border-radius:8px;background:var(--glass);overflow:hidden;display:flex;flex-direction:column}
+#dishes i{display:block}
+#treewrap{overflow:auto;margin:0 -20px;padding:0 0 8px}
+#tree{display:block}
+ol.diary{list-style:none;margin:0;padding:0}
+ol.diary li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid #ffffff1f;line-height:1.35}
+ol.diary time{color:var(--dim);font-size:15px}
+#story{background:var(--glass);border-radius:16px;padding:16px 18px 6px;margin-bottom:20px}
+#story[hidden]{display:none}
+.pvs{background:var(--glass);border-radius:14px;padding:12px 16px;margin:0 0 12px}.pvs p{font-weight:700;margin:0 0 6px!important}.pv{display:grid;grid-template-columns:minmax(0,1fr) 74px;gap:0 10px;padding:5px 0}.pv span{grid-column:1/3}.pv i{height:14px;border-radius:7px;background:var(--lime);align-self:center}.pv b{grid-column:2;text-align:right}
+a{color:var(--lime)}
+@media(max-width:1100px) and (min-width:861px){main{grid-template-columns:minmax(0,1fr) 360px}}
+@media(max-width:860px){
+ main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,64fr) minmax(0,36fr)}
+ #head{left:14px;top:8px;width:92%}h1{font-size:26px;display:inline}#stat{font-size:14px;margin:0;line-height:1.25}
+ #say{top:6px}#say p{font-size:14px;padding:7px 12px}#say p:not(:last-child){display:none}#hands{padding:4px 6px 6px;gap:2px 6px}.row{gap:0}.row button{min-width:44px;min-height:46px;padding:2px 5px;font-size:13px}#time button{min-width:40px;min-height:44px;font-size:14px}.row svg{width:22px;height:20px}
+ nav{padding:6px 8px 0}nav button{font-size:15px}#body{padding:14px 16px 30px}#dish{height:200px}#treewrap{margin:0 -16px}
+ main.tall{grid-template-rows:minmax(0,42fr) minmax(0,58fr)}main.tall #tools{display:none}
+}
+@media(max-width:860px) and (max-height:560px){main{grid-template-rows:none;grid-template-columns:minmax(0,1fr) minmax(0,44%)}main.tall{grid-template-rows:none}}
+@media(prefers-reduced-motion:reduce){#say p{animation:none}}
+</style></head><body>
+<main id="m">
+<div id="stage"><canvas id="jar" aria-label="The jar. Tap a creature to put it under the glass."></canvas>
+<div id="head"><h1>Small water</h1><p id="stat">Filling the jar</p></div>
+<button id="whole" class="b">Whole jar</button>
+<div id="say" aria-live="polite"></div>
+<div id="hands">
+<div class="row" id="tools">
+<button id="t-crumb" aria-pressed="false"><svg viewBox="0 0 26 24"><circle cx="8" cy="8" r="2.5"/><circle cx="17" cy="6" r="1.8"/><circle cx="13" cy="15" r="3"/><circle cx="20" cy="17" r="1.6"/><circle cx="6" cy="19" r="1.5"/></svg>Crumbs</button>
+<button id="t-pebble" aria-pressed="false"><svg viewBox="0 0 26 24"><path d="M3 18c0-7 5-12 11-12s9 5 9 9-3 5-9 5S3 21 3 18Z"/><path d="M9 11c2-2 4-2 6-2"/></svg>Pebble</button>
+<button id="t-candle" aria-pressed="false"><svg viewBox="0 0 26 24"><path d="M10 11h6v11h-6zM13 11V8M13 8c-3-2-1-4 0-6 1 2 3 4 0 6Z"/></svg><span>Candle</span></button>
+<button id="t-cloth" aria-pressed="false"><svg viewBox="0 0 26 24"><path d="M4 4h18v15l-3-2-3 3-3-3-3 3-3-3-3 2zM4 9h18"/></svg><span>Cloth</span></button>
+<button id="t-tilt" aria-pressed="false"><svg viewBox="0 0 26 24"><path d="M8 4l10 3-4 14-10-3zM6.500 11l10 3"/></svg><span>Tilt</span></button>
+</div>
+<div class="row" id="time" role="group" aria-label="How fast time runs"><button data-v="0">Still</button><button data-v="1" aria-pressed="true">1×</button><button data-v="6">6×</button><button data-v="60">Rush</button></div>
+</div></div>
+<div id="panel">
+<nav role="tablist"><button data-t="glass" aria-selected="true">Creature</button><button data-t="tree">Families</button><button data-t="diary">Diary</button><button data-t="about">About</button></nav>
+<div id="body">
+<section id="s-glass" class="on">
+ <div id="none"><h2>Who’s in there</h2><p class="sub">Tap a creature in the jar to put it under the glass, or pick a kind here.</p><div id="empty" hidden><p>Nothing is alive in the water just now. <span id="e-mud"></span> The algae have it to themselves, which would suit something with a mouth.</p><div class="act"><button id="b-seed" class="go">Put in three of the first kind</button></div></div><ul class="kinds" id="now"></ul><div id="threads"></div><div id="eggs"></div></div>
+ <div id="one" hidden><canvas id="dish"></canvas><h2 id="o-name"></h2><p id="o-is" class="sub"></p>
+ <div class="act" id="o-act"><button id="b-tie" class="go">Tie a thread to it</button><button id="b-egg">Keep an egg</button><button id="b-back">Put it back</button></div>
+ <form class="act" id="f-tie" hidden><input id="i-name" maxlength="18" aria-label="A name for it" autocomplete="off"><button class="go">Tie it</button></form>
+ <p id="o-how"></p><p id="o-ways"></p>
+ <h3>The line it came from</h3><p class="sub" id="o-line"></p><div id="strip"></div>
+ <div id="cmp" hidden><div class="act"><button id="b-home" class="go">Try both in this jar</button><button id="b-trial">Try both in fresh water</button></div><div id="dishes"></div><p id="o-trial"></p></div></div>
+</section>
+<section id="s-tree"><h2>Families</h2><p class="sub">Time runs left to right. A band is as thick as its kind is many. Tap one to see what it was.</p><div id="k-card"></div><div id="treewrap"><canvas id="tree"></canvas></div></section>
+<section id="s-diary"><div id="story" hidden><!--STORY--></div><h2>The jar’s diary</h2><ol class="diary" id="log"></ol></section>
+<section id="s-about"><!--ABOUT-->
+<h3>Another jar</h3><p>A fresh jar starts from twenty copies of one creature: a mouth with two beads of tail. No two jars go the same way. It takes the place of the jar you have now.</p><div class="act"><button id="b-new">Start a fresh jar</button><button id="b-first">Bring back the Christmas Eve jar</button></div></section>
+</div></div></main>
+<!--SCRIPTS-->
+</body></html>

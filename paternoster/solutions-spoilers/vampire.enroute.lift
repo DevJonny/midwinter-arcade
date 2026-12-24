@@ -1,0 +1,10 @@
+if here and aboard < 4 or wanted floor
+  open
+if want > floor or not aboard and call > floor
+  while aboard vampire and sun = floor + 1
+    wait
+  up
+else if want < floor or call < floor
+  while aboard vampire and sun = floor - 1
+    wait
+  down

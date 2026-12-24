@@ -1,0 +1,8 @@
+if aboard = 0
+  go call
+if want > floor
+  up
+else if want < floor
+  down
+else
+  open

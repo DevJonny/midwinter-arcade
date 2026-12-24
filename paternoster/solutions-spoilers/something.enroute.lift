@@ -1,0 +1,8 @@
+if here = something
+  wait
+else
+  open
+if aboard
+  go want
+else
+  go call

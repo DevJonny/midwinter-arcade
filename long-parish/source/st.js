@@ -1,0 +1,2 @@
+const {simulate}=require('./sim.js'),{speaker}=require('./say.js'),{findStories}=require('./stories.js');
+for(const s of process.argv.slice(2)){const S=simulate(s),say=speaker(S);console.log('=====',s,S.nameNow(2026),S.T.pop[1000]);for(const t of findStories(S)){console.log('\n##',t.title,'|',say.strip(t.blurb,t.y),t.score|0);for(const e of t.steps)console.log('  ',e.y,(e.secret?'* ':'')+say.strip(e.text,e.y))}}

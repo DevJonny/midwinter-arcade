@@ -1,0 +1,8 @@
+go call
+if here = lady
+  open 1
+while here = guest and aboard < 4 and not aboard lady
+  open 1
+while aboard
+  go want
+  open 0

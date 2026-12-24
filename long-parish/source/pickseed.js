@@ -1,0 +1,4 @@
+const {simulate}=require('./sim.js'),{speaker}=require('./say.js'),{findStories}=require('./stories.js');const [k]=process.argv.slice(2).map(Number);
+const W='wren sallow harrow owl bramble copper quiet lantern heron thistle marrow linnet pewter cinder barley hollow amber winter merry salt fennel tansy sorrel wicket candle yarrow otter plover rook teasel lark snow holly ivy mistletoe robin ember star carol'.split(' ');
+W.filter((_,i)=>i%4===k).forEach(s=>{const S=simulate(s),say=speaker(S),st=findStories(S);const g=q=>st.find(x=>x.kind===q);const w=g('wait'),si=g('silent'),t=g('thing'),wr=g('wrong'),f=g('found');let sc=st.length+(w&&/table/.test(w.title)?4:0)+(si?si.score/40:0)+(wr&&wr.steps.length/3||0)+(f?f.steps.length/4:0);
+console.log(sc.toFixed(1),s,S.nameNow(2026),'n'+st.length,Math.max(...S.T.pop),'|',[w,si,f].filter(Boolean).map(x=>say.strip(x.blurb,x.y)+x.steps.length).join(' | '))})

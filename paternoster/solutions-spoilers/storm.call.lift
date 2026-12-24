@@ -1,0 +1,8 @@
+if aboard
+  go want
+else if floor = top
+  go 1
+else
+  up
+if here or wanted floor
+  open

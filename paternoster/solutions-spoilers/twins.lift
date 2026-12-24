@@ -1,0 +1,8 @@
+while floor < top
+  up
+  if (here or wanted floor) and not (here = twin and aboard twin)
+    open
+while floor > 1
+  down
+  if (here or wanted floor) and not (here = twin and aboard twin)
+    open

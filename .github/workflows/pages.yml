@@ -3,15 +3,14 @@ name: Publish to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -22,22 +21,36 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.101
-      - name: Check the terminal version builds
-        run: dotnet build skerrylight/skerrylight.cs
-      - name: Build the browser version
+      - name: Check the terminal programs build
+        run: |
+          for f in skerrylight/skerrylight.cs light-fingers/lightfingers.cs paternoster/paternoster.cs rockpool/rockpool.cs overhead/overhead.cs backtrack/backtrack.cs; do
+            dotnet build "$f"
+          done
+          cd git-dig/source && go vet . && go build -o /dev/null .
+      - name: Compile Skerrylight for the browser
         run: |
           dotnet workload install wasm-tools
           dotnet publish skerrylight/web/skerrylight-web.csproj -c Release -o artifacts/web
-          mkdir -p artifacts/site
+      - name: Put the site together
+        run: |
+          node site/build.js artifacts/site
           cp -r artifacts/web/wwwroot artifacts/site/skerrylight
-          cp site/index.html artifacts/site/
+      - name: Check every page
+        run: |
+          npm install --no-save --prefix .github/scripts playwright-core
+          node .github/scripts/check-site.js artifacts/site
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           path: artifacts/site
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

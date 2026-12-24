@@ -1,0 +1,26 @@
+# one careful trip at a time
+if not aboard
+  set a call
+else if rider = inspector
+  set a c
+else if rider = reflection
+  set a top + 1 - want
+else
+  set a want
+if a > floor
+  while sun = floor + 1
+    wait
+  up
+else if a < floor
+  while sun = floor - 1
+    wait
+  down
+else if here = something
+  wait
+else if there floor
+  if aboard
+    if rider <> inspector
+      set c a
+    open 0
+  else
+    open 1

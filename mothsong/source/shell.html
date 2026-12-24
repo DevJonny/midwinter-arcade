@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mothsong</title>
+<meta name="claude:search" content="A musical puzzle game set in a night garden. A moth flies from flower to flower and each plant it touches rings a note; plants also turn, split, delay or send back the moth. The player plants a garden that plays a tune drawn as a constellation, or grows a free garden and shares it by link. Similar to a laser and mirror puzzle crossed with a step sequencer or music box.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almendra:wght@400;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f1f5e6;--soft:#b9cfc4;--panel:rgba(9,32,36,.95);--line:rgba(200,230,210,.2);--gold:#ffd98a;--deep:#0d2a2f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#12313a;color:var(--ink);font:17px/1.4 "Alegreya Sans","Gill Sans",Optima,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Almendra,"Palatino Linotype",Palatino,serif;line-height:1.05;margin:0;font-weight:700}
+p{margin:0}
+button,select{font:inherit;color:inherit}
+button{min-height:44px;padding:6px 14px;border-radius:22px;border:1px solid var(--line);background:rgba(190,230,205,.1);cursor:pointer}
+button:hover{background:rgba(190,230,205,.22)}
+button:disabled{opacity:.42;cursor:default}
+button.main{background:var(--gold);color:#2a2008;border-color:transparent;font-weight:700}
+button.main:hover{background:#ffe6ae}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#app{position:relative;min-height:max(100%,600px);height:100%;display:grid;gap:10px;padding:10px 16px 12px;grid-template:"top top top" auto "side stage tray" minmax(0,1fr)/264px minmax(0,1fr) 264px}
+#scene{position:absolute;inset:0;width:100%;height:100%}
+header,aside,#stage{position:relative}
+header{grid-area:top;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header h1{font-size:36px;margin-right:auto;text-shadow:0 2px 12px #0c2430}
+header button{background:var(--panel)}
+header button[aria-pressed=true]{background:var(--ink);color:#17343a;font-weight:700}
+#stage{grid-area:stage;touch-action:none;cursor:pointer;border-radius:12px;min-height:380px;user-select:none;-webkit-user-select:none}
+#stage:focus-visible{outline-offset:-3px}
+aside{background:var(--panel);border-radius:18px;padding:16px;align-self:end;max-height:100%;overflow-y:auto}
+#side{grid-area:side;display:grid;gap:12px}
+#side h2{font-size:32px}
+#side .where{color:var(--soft);font-size:15px}
+#say{min-height:2.8em;color:var(--soft)}
+#say.good{color:var(--gold);font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>button{flex:1 1 auto}
+.row>button.main{flex-basis:100%}
+label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;min-height:44px;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--gold);min-height:32px}
+input[type=text]{width:100%;font:16px "Alegreya Sans",sans-serif;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#0b2328;color:var(--ink);padding:6px 12px}
+select{min-height:44px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:#0f2d32;padding:4px 10px}
+#freeOpts{display:grid;gap:8px}
+#tray{grid-area:tray}
+#tools{display:grid;gap:6px}
+#tools button{display:grid;grid-template-columns:52px 1fr auto;gap:0 8px;align-items:center;text-align:left;border-radius:14px;padding:4px 10px 6px 4px;background:none;border-color:transparent}
+#tools button:hover{background:rgba(190,230,205,.12)}
+#tools button[aria-pressed=true]{background:rgba(255,217,138,.16);border-color:var(--gold)}
+#tools canvas{width:52px;height:58px;grid-row:span 2;align-self:center}
+#tools b{font-size:17px;line-height:1.1;align-self:end}
+#tools i{font-style:normal;font-size:20px;font-weight:700;color:var(--gold)}
+#tools small{grid-column:2/4;font-size:14.5px;line-height:1.2;color:var(--soft);align-self:start}
+#about{display:none}
+dialog{border:0;border-radius:22px;background:#12363a;color:var(--ink);padding:24px;width:min(860px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow-y:auto}
+dialog::backdrop{background:rgba(5,18,24,.72)}
+dialog h2{font-size:34px;margin-bottom:6px}
+dialog h3{font-size:22px;margin:18px 0 8px}
+dialog .shut{float:right}
+.list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.list button{border-radius:14px;padding:8px 10px;text-align:left;display:grid;gap:4px;background:#0c272d}
+.list button.done{background:#1d4d47}
+.list button[aria-current=true]{border-color:var(--gold)}
+.list svg{width:100%;height:44px;display:block}
+.list span{display:flex;justify-content:space-between;gap:6px}
+.list em{font-style:normal;color:var(--gold);font-size:15px}
+.steps{display:grid;gap:10px;margin:12px 0 18px;padding:0;list-style:none}
+.steps b{color:var(--gold)}
+kbd{font:inherit;font-weight:700;border:1px solid var(--line);border-radius:6px;padding:0 6px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:1020px){
+ #app{grid-template:"top" auto "stage" auto "tray" auto "side" auto/minmax(0,1fr);height:auto;gap:8px;padding:8px 8px 12px}
+ header h1{font-size:30px}
+ #stage{height:clamp(380px,54vh,640px)}
+ #say{min-height:1.4em}
+ aside{align-self:auto;padding:12px}
+ #side{gap:8px}
+ .row>button.main{flex-basis:auto}
+ #side h2{font-size:26px}
+ #tools{grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:4px}
+ #tools button{display:flex;flex-direction:column;padding:4px 2px;gap:0;position:relative}
+ #tools small{display:none}
+ #tools b{font-size:14px;text-align:center;align-self:center}
+ #tools i{position:absolute;top:2px;right:8px}
+ #tools canvas{align-self:center}
+ #about{display:block;min-height:1.4em;margin-top:8px;color:var(--soft);font-size:16px}
+}
+@media(max-width:700px){.list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.row>button.main{flex-basis:100%}header{gap:5px}header button{padding:6px 11px;font-size:15px}#stage{height:max(380px,56vh)}#tools{display:flex;overflow-x:auto}#tools button{flex:1 0 74px}header h1{flex-basis:100%;margin:0 8px}#side .top2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#say{min-height:1.4em}}
+</style>
+</head>
+<body>
+<div id="app">
+ <canvas id="scene" aria-hidden="true"></canvas>
+ <header>
+  <h1>Mothsong</h1>
+  <button id="btnTunes" aria-pressed="true">Tunes</button>
+  <button id="btnFree" aria-pressed="false">Free garden</button>
+  <button id="btnSound" aria-pressed="false">Mute</button>
+  <button id="btnHelp">How to play</button>
+ </header>
+ <aside id="side" aria-label="Tune and controls">
+  <div class="top2"><h2 id="name"></h2><p class="where" id="where"></p></div>
+  <p id="say" role="status"></p>
+  <div class="row">
+   <button class="main" id="btnPlay">Release the moth</button>
+   <button id="btnListen">Hear the tune</button>
+   <button id="btnHint">Hint</button>
+   <button id="btnNext">Next tune</button>
+   <button id="btnGrow">Surprise me</button>
+   <button id="btnShare">Share</button>
+  </div>
+  <div id="freeOpts">
+   <label for="every">New moth <select id="every"><option value="8">every 8 beats</option><option value="12">every 12 beats</option><option value="16">every 16 beats</option><option value="24">every 24 beats</option><option value="32">every 32 beats</option></select></label>
+   <label for="scale">Mood <select id="scale"></select></label>
+  </div>
+  <label for="tempo">Pace <input type="range" id="tempo" min="120" max="300" step="12"></label>
+  <div class="row">
+   <button id="btnUndo">Undo</button><button id="btnRedo">Redo</button><button id="btnClear">Clear</button><button id="btnPath" aria-pressed="true">Hide path</button>
+  </div>
+ </aside>
+ <div id="stage" tabindex="0" role="application" aria-label="Garden, 9 columns by 8 rows. Arrow keys move, Enter plants or turns, Delete lifts."></div>
+ <aside id="tray" aria-label="Plants"><div id="tools"></div><p id="about"></p></aside>
+</div>
+<p class="sr" id="live" aria-live="polite"></p>
+
+<dialog id="dlgTunes" aria-labelledby="t1"><button class="shut" data-shut>Close</button><h2 id="t1">Tunes</h2><p id="tally"></p><div id="tuneList"></div></dialog>
+<dialog id="dlgHelp" aria-labelledby="t2"><button class="shut" data-shut>Close</button><h2 id="t2">How to play</h2>
+ <ul class="steps">
+  <li><b>The stars are the tune.</b> Left to right is time. Higher stars are higher notes, and each star has the colour of the garden row that plays it.</li>
+  <li><b>The moth is the player.</b> It leaves the lantern and crosses one square each beat. A plant rings when the moth reaches it, at the pitch of its row.</li>
+  <li><b>Plant so the moth lights every star,</b> with no stray notes. Any plant can light a star. Plants ringed with white pebbles were there before you and stay put.</li>
+  <li><b>In the free garden</b> nothing is wrong. Tap the lamps along the edge to light up to four lanterns. Share gives a link to your garden, or a riddle that gives away only its tune.</li>
+ </ul>
+ <h3>Hands</h3>
+ <p>Pick a plant, then tap a square. Tap a foxglove or snapdragon to turn it. Drag a plant to move it, or off the beds to lift it. A right click also lifts it.</p>
+ <h3>Keys</h3>
+ <p><kbd>P</kbd> release or stop, <kbd>L</kbd> hear the tune, <kbd>1</kbd> to <kbd>8</kbd> choose, arrows and <kbd>Enter</kbd> plant or turn, <kbd>Delete</kbd> lift, <kbd>Z</kbd> undo, <kbd>H</kbd> hint.</p>
+</dialog>
+<dialog id="dlgShare" aria-labelledby="t3"><button class="shut" data-shut>Close</button><h2 id="t3">Share this garden</h2>
+ <p>Anyone who can open this page can open the link. If the page is private to you, share it from its own menu first.</p>
+ <h3>The garden</h3><p>They see and hear it as you left it.</p>
+ <div class="row"><input type="text" id="linkGarden" readonly aria-label="Garden link"><button class="main" data-copy="linkGarden">Copy garden link</button></div>
+ <h3>As a riddle</h3><p id="riddleSay">They get the tune, the lanterns and your plants in the tray, and must work out where everything goes.</p>
+ <div class="row" id="riddleRow"><input type="text" id="linkRiddle" readonly aria-label="Riddle link"><button data-copy="linkRiddle">Copy riddle link</button></div>
+ <h3>Open one</h3><p>Paste a link or its code.</p>
+ <div class="row"><input type="text" id="linkIn" aria-label="Link to open"><button id="btnOpen">Open</button></div><p id="openSay" role="status"></p>
+</dialog>
+<script>
+{

@@ -1,0 +1,13 @@
+if aboard
+  set a want
+else
+  set a call
+set b a - floor
+if b < 0
+  set b b + top
+if b = 0
+  open
+else if b + b > top
+  down
+else
+  up

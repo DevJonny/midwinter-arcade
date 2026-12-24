@@ -1,0 +1,84 @@
+// Puts the whole site together: node site/build.js <folder to write>
+// creations.json lists what is in the arcade. Skerrylight is compiled separately and copied in by the workflow.
+const fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(root, 'artifacts/site'));
+const { floors, creations, coming } = JSON.parse(fs.readFileSync(path.join(__dirname, 'creations.json'), 'utf8'));
+const repo = 'https://github.com/DevJonny/midwinter-arcade';
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const put = (file, text) => { const p = path.join(out, file); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+const copy = (from, to) => { const p = path.join(out, to); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.cpSync(path.join(root, from), p, { recursive: true }); };
+
+const page = (title, description, up, body) => `<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
+<meta name="theme-color" content="#0a1024">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%233a2028' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23ffc864' d='M4 3h8v9H4z'/%3E%3Cpath fill='%233a2028' d='M7.5 3h1v9h-1zM4 7h8v1H4z'/%3E%3Cpath fill='%23edf3fc' d='M3 12h10v2H3z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="${up}style.css">
+</head>
+<body>
+${body}
+</body>
+</html>
+`;
+
+const more = c => (c.more || []).map(m => `<a href="${m.repo ? `${repo}/${m.repo.includes('.') ? 'blob' : 'tree'}/main/${m.repo}` : `${c.id}/${m.file}`}">${esc(m.text)}</a>`).join(', ');
+const lit = c => `    <li>
+      <a class="open" href="${c.id}/${c.opens || ''}"><span class="glass"><img src="covers/${c.id}.webp" width="800" height="500" alt="" loading="lazy"></span><span class="sill"></span><h3>${esc(c.name)}</h3></a>
+      <p class="tag">${esc(c.tag)}</p>
+      <p class="line">${esc(c.line)}</p>${c.more ? `\n      <p class="more">${more(c)}</p>` : ''}
+    </li>`;
+const dark = () => `    <li class="dark"><span class="glass"></span><span class="sill"></span><h3>${esc(coming.name)}</h3><p class="line">${esc(coming.line)}</p></li>`;
+const floor = f => `  <section class="floor" aria-labelledby="${f.id}">
+    <h2 id="${f.id}">${esc(f.title)}</h2>
+    <ul class="windows">
+${creations.filter(c => c.floor === f.id).map(lit).concat(coming && coming.floor === f.id ? [dark()] : []).join('\n')}
+    </ul>
+  </section>`;
+
+put('index.html', page('Midwinter Arcade', 'Games, toys and tools made over one midwinter night. Play in your browser, your terminal or on paper.', '', `<canvas id="snow" aria-hidden="true"></canvas>
+<div class="sky"></div>
+<main class="house">
+  <svg class="roof" viewBox="0 0 1200 52" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 52V22C60 2 130 14 210 9s150-9 250-4 170 9 260 3 170-8 250-1 160-3 230 15v30c-22 0-24-14-46-14s-20 9-44 9-26-13-52-13-30 11-58 11-24-15-50-15-34 12-62 12-26-10-54-10-28 16-58 16-26-14-56-14-30 9-58 9-24-13-52-13-32 14-60 14-28-11-56-11-26 9-54 9-30-15-58-15-28 12-56 12-26-9-52-9-24 13-50 13-26-11-50-11S24 52 0 52z"/></svg>
+  <header class="sign"><div class="board"><h1>Midwinter Arcade</h1></div>
+    <p>Games, toys and tools, all made on Christmas Eve 2026. Pick a lit window.</p></header>
+${floors.map(floor).join('\n')}
+</main>
+<footer class="ground"><p><a href="${repo}">Source for everything</a>, with some spoilers in marked folders. <a href="credits/">Credits and licences</a>.</p></footer>
+<script src="snow.js"></script>`));
+
+for (const c of creations) {
+  for (const f of c.files || []) copy(`${c.id}/${f}`, `${c.id}/${f}`);
+  if (c.page) copy(`${c.id}/${c.page}`, `${c.id}/index.html`);
+  if (!c.about) continue;
+  const picture = c.film
+    ? `<video controls muted loop playsinline preload="metadata" poster="../covers/${c.id}.webp" src="../films/${c.id}.mp4" aria-label="A recording of ${esc(c.name)}"></video>`
+    : `<img src="../covers/${c.id}.webp" width="800" height="500" alt="">`;
+  put(`${c.id}/index.html`, page(c.name + ' · Midwinter Arcade', c.line, '../', `<main class="room">
+  <a class="back" href="../">Back to the arcade</a>
+  <h1>${esc(c.name)}</h1>
+  <p class="lead">${esc(c.line)}</p>
+  <div class="glass">${picture}</div><span class="sill"></span>
+  <a class="button" href="${c.download}" download>Download ${esc(c.download)}</a>
+  <section>${c.about.map(p => `<p>${esc(p)}</p>`).join('')}</section>
+  <section><h2>How to start</h2><p>You need ${esc(c.needs)}. In the folder you downloaded it to:</p>
+<pre>${c.run.map(esc).join('\n')}</pre></section>
+  <section><p><a href="${repo}/tree/main/${c.id}">Source and notes on GitHub</a></p></section>
+</main>`));
+}
+
+const credits = JSON.parse(fs.readFileSync(path.join(__dirname, 'credits.json'), 'utf8'));
+const licence = i => i.licence.replace(/\.txt$/, '').replace(/[^\w-]+/g, '-') + '.txt';
+for (const i of credits.flatMap(g => g.items)) if (i.licence) copy(i.licence, 'credits/' + licence(i));
+put('credits/index.html', page('Credits · Midwinter Arcade', 'Fonts, data and software used in the Midwinter Arcade, with their licences.', '../', `<main class="room">
+  <a class="back" href="../">Back to the arcade</a>
+  <h1>Credits</h1>
+  <p class="lead">Other people's work that the arcade is built on.</p>
+${credits.map(g => `  <section><h2>${esc(g.title)}</h2><ul>${g.items.map(i => `<li><b>${esc(i.name)}</b>, ${esc(i.by)}. ${i.licence ? `<a href="${licence(i)}">${esc(i.terms)}</a>` : esc(i.terms)}. ${esc(i.used)}</li>`).join('')}</ul></section>`).join('\n')}
+</main>`));
+
+for (const f of ['style.css', 'snow.js', 'fonts', 'covers', 'films']) copy('site/' + f, f);
+console.log(`${creations.length} creations in ${out}`);

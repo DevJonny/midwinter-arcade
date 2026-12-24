@@ -1,0 +1,2 @@
+require('./shot.js')(async p=>{await p.evaluate(()=>{cinder.step();cinder.start(9);cinder.S.t=294;for(let i=0;i<130;i++){cinder.S.e.heat=1;cinder.frame(1/30)}});await p.screenshot({path:'/tmp/d0.png'});
+ await p.evaluate(()=>{for(let i=0;i<150;i++){if(!cinder.S.over)cinder.S.e.heat=1;cinder.frame(1/30)}});await p.waitForTimeout(500);console.log(await p.evaluate(()=>cinder.mode+' '+cinder.S.over),await p.innerText('#why'),await p.innerText('#tally'))});

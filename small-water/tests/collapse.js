@@ -1,0 +1,3 @@
+// collapse.js SEED FROM TO : replays a jar exactly from the start and reports each minute between FROM and TO
+const J=require('../src/sim.js');const [,,seed,a,b]=process.argv.map(Number);const s=J.create({seed});s.start();for(let i=0;i<a*1800;i++)s.step();
+for(let m=a;m<b;m+=.5){const cs=s.C.filter(Boolean);let al=0;s.algae.forEach(v=>al+=v);console.log(m,'n',cs.length,'sick now',cs.filter(c=>c.sick>=0).length,'died sick',s.S.sickDeaths,'eaten',s.S.eaten,'deaths',s.S.deaths,'algae',al|0,'day',s.day().toFixed(2),'jaws',cs.filter(c=>c.body.some(q=>q.kind==3)).length,'res',(cs.reduce((x,c)=>x+c.res,0)/(cs.length||1)).toFixed(2),'age',(cs.reduce((x,c)=>x+s.S.t-c.t0,0)/(cs.length||1)).toFixed(0));for(let i=0;i<900;i++)s.step()}

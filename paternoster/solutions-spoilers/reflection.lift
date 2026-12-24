@@ -1,0 +1,8 @@
+go call
+open
+while aboard
+  if rider = reflection
+    go top + 1 - want
+  else
+    go want
+  open

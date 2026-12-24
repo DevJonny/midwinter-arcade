@@ -1,0 +1,3 @@
+const fs=require('fs');const d=process.argv[2]||'/tmp/small-water/s',ev=+(process.argv[3]||3);
+for(const f of fs.readdirSync(d).sort((a,b)=>parseInt(a)-parseInt(b))){const j=JSON.parse(fs.readFileSync(d+'/'+f));console.log(`== seed ${f} leak ${j.err.toFixed(3)} speed ${j.x|0}x`);
+j.out.forEach((o,i)=>{if((i+1)%ev==0||!o.n)console.log(`${String(o.m).padStart(4)}m n${o.n} div${o.div} big${o.big} cells${o.cells} spd${o.spd} g${o.gen} diet${o.diet} jaw${o.jaw} leaf${o.leaf} eye${o.eye} sh${o.shell} br${o.br} mus${o.muscle} turn${o.turn} k${o.kinds} mud${o.mud} sl${o.sleep} | ${o.top.join(' ')}`)})}

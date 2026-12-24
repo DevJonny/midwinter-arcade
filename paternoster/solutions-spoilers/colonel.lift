@@ -1,0 +1,9 @@
+go call
+open
+while aboard
+  if want > floor
+    up
+  else if want < floor
+    down
+  else
+    open
