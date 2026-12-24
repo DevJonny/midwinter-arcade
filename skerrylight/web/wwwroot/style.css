@@ -1,0 +1,76 @@
+:root { color-scheme: dark; --night: #04060d; --cream: #e8dfc8; --soft: #97a3b6; --amber: #f2b84b; --red: #ec7a61; --green: #8fd19e; --slate: #141c2b; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--night); color: var(--cream); font: 17px/1.4 "Pixelify Sans", ui-monospace, Menlo, monospace; overflow: hidden; overscroll-behavior: none; }
+#app { height: 100%; display: flex; flex-direction: column; position: relative; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#stage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#sea { image-rendering: pixelated; }
+#ink { pointer-events: none; }
+p, h1, h2 { margin: 0; font-weight: 400; }
+h1 { font-size: 40px; line-height: 1.05; } h2 { font-size: 32px; line-height: 1.05; color: var(--amber); }
+
+#hud, #pad { padding-inline: 16px; }
+#hud { padding-top: 8px; }
+.row { display: flex; flex-wrap: wrap; column-gap: 20px; color: var(--soft); }
+#clock { color: var(--cream); min-width: 4.6em; }
+
+.home { margin-left: auto; color: var(--green); }
+#lost { font-style: normal; color: var(--red); letter-spacing: 2px; }
+.oil { display: inline-flex; align-items: center; gap: 8px; }
+.oil i { width: 84px; height: 10px; background: var(--slate); display: block; }
+.oil b { display: block; height: 100%; width: 100%; background: var(--amber); }
+.oil .low { background: var(--red); }
+.oil .shut { background: #9c8350; }
+#radio, #log { min-height: 1.4em; }
+#radio b { color: var(--amber); font-weight: 600; letter-spacing: 1px; margin-right: 10px; }
+#log { color: var(--soft); } #log.t1 { color: var(--green); } #log.t2 { color: var(--red); } #log.t0 { color: var(--cream); }
+
+#pad { display: flex; gap: 10px; align-items: center; padding-block: 8px 14px; }
+#pad label { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--soft); }
+#pad input { flex: 1; height: 44px; accent-color: var(--amber); touch-action: none; }
+button, #name { font: inherit; min-height: 44px; border: 2px solid #2b374c; border-radius: 0; background: var(--slate); color: var(--cream); padding: 6px 14px; }
+button { cursor: pointer; touch-action: manipulation; }
+button:hover { border-color: var(--soft); } button:active { background: #22304a; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.main { background: var(--amber); border-color: var(--amber); color: #1a1204; font-weight: 600; }
+.main:hover { border-color: var(--cream); } .main:active { background: #d99f36; }
+#horns { color: var(--amber); letter-spacing: 2px; }
+
+.card { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); width: min(420px, calc(100% - 32px)); display: none; flex-direction: column; gap: 10px; }
+#help, #paused, #over { background: #070b15f2; border: 2px solid #2b374c; padding: 18px; bottom: auto; top: 50%; transform: translate(-50%, -50%); max-height: calc(100% - 24px); overflow-y: auto; touch-action: pan-y; }
+#help { width: min(600px, calc(100% - 24px)); font-size: 16px; }
+#help ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; } #help b { color: var(--amber); font-weight: 500; }
+#load { text-align: center; bottom: 35%; } progress { width: 100%; height: 10px; accent-color: var(--amber); }
+.pair { display: flex; gap: 10px; } .pair button { flex: 1; padding-inline: 6px; }
+#named { display: flex; gap: 10px; } #name { flex: 1; cursor: text; user-select: text; -webkit-user-select: text; font-size: 17px; }
+#name::placeholder { color: var(--soft); }
+#best { text-align: center; color: var(--soft); min-height: 1.4em; }
+#gone { white-space: pre-line; color: var(--red); } #gone:empty { display: none; }
+#marks { color: var(--amber); overflow-wrap: anywhere; letter-spacing: 1px; }
+#over { gap: 12px; }
+
+#app[data-mode=load] #load, #app[data-mode=title] #title, #app[data-mode=help] #help, #app[data-mode=paused] #paused, #app[data-mode=over] #over { display: flex; }
+#app[data-mode=load] :is(#hud, #pad), #app[data-from=title] :is(#hud, #pad) { display: none; }
+#app[data-mode=over] #pad { visibility: hidden; }
+
+/* a phone on its side: the sea takes the whole screen */
+@media (max-height: 520px) and (orientation: landscape) {
+  body { font-size: 15px; }
+  #hud { position: absolute; inset: 0 0 auto; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 6px #000; padding-top: 4px; }
+  #hud p { display: inline-block; margin-right: 16px; min-height: 0; }
+  #pad { position: absolute; inset: auto 0 0; pointer-events: none; padding-bottom: 8px; }
+  #pad button, #pad input { pointer-events: auto; } #pad button { background: #141c2bcc; }
+  #pad label { flex: 0 1 240px; margin-inline: auto; text-shadow: 0 1px 3px #000; }
+  #title { left: auto; right: 16px; transform: none; bottom: 8px; width: min(330px, 48%); gap: 6px; }
+  #title .pair { gap: 6px; } #title button { min-height: 40px; padding-block: 2px; }
+  #help { font-size: 14px; padding: 12px; gap: 6px; }
+}
+/* a phone held upright */
+@media (max-width: 520px) and (orientation: portrait) {
+  #pad { flex-wrap: wrap; } #pad label { flex-basis: 100%; order: -1; } #pad button { flex: 1 1 auto; min-height: 60px; padding-inline: 8px; }
+  .row { column-gap: 14px; font-size: 16px; flex-wrap: nowrap; white-space: nowrap; } #clock { min-width: 4.3em; }
+  .oil i { width: 52px; } .wide { display: none; }
+  #title { position: static; transform: none; width: auto; padding: 14px 16px 18px; }
+}

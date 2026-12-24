@@ -12,14 +12,19 @@
 //   dotnet run skerrylight.cs -- --help        everything else
 //
 // One file, no packages. Read in this order: Sim (the rules), Renderer (the look),
-// Sound (made from scratch at start-up), Term (raw terminal), Game (the loop).
+// Synth (sounds made from scratch), Sound, Term (raw terminal), Game (the loop).
+// The browser version (web/) compiles this same file with BROWSER defined and brings its own shell.
 
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
+#if BROWSER
+return;
+#else
 return Game.Run(args);
+#endif
 
 // ───────────────────────────── small helpers ─────────────────────────────
 
@@ -38,7 +43,7 @@ static class M
     }
     public static float Noise(float x, float y)
     {
-        int ix = (int)MathF.Floor(x), iy = (int)MathF.Floor(y);
+        int ix = (int)x, iy = (int)y; if (x < ix) ix--; if (y < iy) iy--;
         float fx = x - ix, fy = y - iy;
         fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
         return Lerp(Lerp(H(ix, iy), H(ix + 1, iy), fx), Lerp(H(ix, iy + 1), H(ix + 1, iy + 1), fx), fy);
@@ -494,24 +499,36 @@ class Renderer
 {
     public int Cols, Rows, PW, PH, SkyPx; public float Sc, OffX;
     float[] R, G, B;                 // one entry per half-character pixel
-    char[] ch; int[] fg;             // text laid over the picture
+    char[] ch = []; int[] fg = [];             // text laid over the picture
     ulong[] prev; char[] prevCh;
     readonly bool full; readonly byte[] lut;
     readonly StringBuilder o = new();
     const int Rays = 1440, Steps = 128;
     readonly float[] ray = new float[Rays * Steps];
+    float[] angle, radius;                                   // each pixel as seen from the lamp
+    Sim mapped; readonly byte[] near = new byte[160 * 80];   // per square of sea: 1 near a rock, 2 on one
     readonly List<(float x, float y, float t, Ev kind)> rings = new();
-    readonly bool eve = DateTime.Now is { Month: 12, Day: 24 };
+    readonly bool eve;
+    public List<(float x, float y, string text, int rgb)> Labels;     // set this to receive ship names instead of having them laid on the grid
 
-    public Renderer(bool fullColour) { full = fullColour; if (!full) lut = BuildLut(); }
+    public Renderer(bool fullColour, DateTime today) { full = fullColour; eve = today is { Month: 12, Day: 24 }; if (!full) lut = BuildLut(); }
 
     public void Resize(int cols, int rows)
     {
-        Cols = cols; Rows = rows; PW = cols; PH = Math.Max(2, (rows - 3) * 2);
+        Cols = cols; Rows = rows;
+        ch = new char[cols * rows]; fg = new int[cols * rows]; prev = new ulong[cols * rows]; prevCh = new char[cols * rows];
+        Invalidate(); ResizePixels(cols, Math.Max(2, (rows - 3) * 2));
+    }
+    public void ResizePixels(int w, int h)
+    {
+        PW = w; PH = h;
         Sc = MathF.Min(PW / 160f, PH / 94f); SkyPx = PH - (int)(80 * Sc); OffX = MathF.Max(0, (PW - 160 * Sc) * .5f);
         R = new float[PW * PH]; G = new float[PW * PH]; B = new float[PW * PH];
-        ch = new char[cols * rows]; fg = new int[cols * rows]; prev = new ulong[cols * rows]; prevCh = new char[cols * rows];
-        Invalidate();
+        angle = new float[PW * PH]; radius = new float[PW * PH];
+        for (int y = 0; y < PH; y++) for (int x = 0; x < PW; x++)
+        {
+            float dx = WX(x + .5f) - Sim.LX, dy = WY(y + .5f) - Sim.LY; angle[y * PW + x] = MathF.Atan2(dy, dx); radius[y * PW + x] = MathF.Sqrt(dx * dx + dy * dy);
+        }
     }
     public void Invalidate() { Array.Fill(prev, ulong.MaxValue); }
 
@@ -554,6 +571,16 @@ class Renderer
     }
     public void Clear() => rings.Clear();
 
+    void MapRocks(Sim s)
+    {
+        if (mapped == s) return; mapped = s; Array.Clear(near);
+        for (int y = 0; y < 80; y++) for (int x = 0; x < 160; x++) foreach (var r in s.Rocks)
+        {
+            float d = M.Dist(x + .5f, y + .5f, r.X, r.Y); if (d < r.R * .72f) near[y * 160 + x] = 2; else if (d < r.R + 3.2f && near[y * 160 + x] == 0) near[y * 160 + x] = 1;
+        }
+    }
+    byte Near(float x, float y) => x >= 0 && y >= 0 && x < 160 && y < 80 ? near[(int)y * 160 + (int)x] : (byte)0;
+
     // Light is walked outward from the lamp once per ray, losing strength to fog and to the rocks in its way.
     void CastBeam(Sim s)
     {
@@ -569,7 +596,7 @@ class Renderer
                 float x = Sim.LX + c * i, y = Sim.LY + sn * i, q = i / reach;
                 od += s.FogAt(x, y) * grip;
                 shade = MathF.Max(0, shade - .07f);
-                foreach (var r in s.Rocks) { float dx = x - r.X, dy = y - r.Y; if (dx * dx + dy * dy < r.R * r.R * .5f) { shade = .75f; break; } }
+                if (Near(x, y) == 2) shade = .75f;
                 ray[a * Steps + i] = edge / (1 + q * q * q * q) * MathF.Exp(-od) * (1 - shade);
             }
         }
@@ -578,7 +605,11 @@ class Renderer
     float Beam(Sim s, float x, float y, float halfCut)
     {
         float dx = x - Sim.LX, dy = y - Sim.LY, r = MathF.Sqrt(dx * dx + dy * dy); if (r >= Steps - 2) return 0;
-        float a = MathF.Atan2(dy, dx); if (MathF.Abs(M.Wrap(a - s.Aim)) > halfCut) return 0;
+        return BeamAt(s, MathF.Atan2(dy, dx), r, halfCut);
+    }
+    float BeamAt(Sim s, float a, float r, float halfCut)
+    {
+        float off = MathF.Abs(a - s.Aim); if (off > MathF.PI) off = MathF.Tau - off; if (off > halfCut || r >= Steps - 2) return 0;
         float fa = (a / MathF.Tau + 1) % 1 * Rays; int ia = (int)fa, ib = (ia + 1) % Rays, ir = (int)r; fa -= ia; r -= ir; ia %= Rays;
         return M.Lerp(M.Lerp(ray[ia * Steps + ir], ray[ia * Steps + ir + 1], r), M.Lerp(ray[ib * Steps + ir], ray[ib * Steps + ir + 1], r), fa);
     }
@@ -586,7 +617,7 @@ class Renderer
     public void Scene(Sim s, float t, bool title = false)
     {
         Array.Clear(ch);
-        CastBeam(s);
+        MapRocks(s); CastBeam(s);
         Sky(s, t);
         Sea(s, t);
         Coast(s, t);
@@ -661,7 +692,7 @@ class Renderer
                 float r = 24 + 26 * wv + 120 * crest, g = 62 + 48 * wv + 125 * crest, b = 88 + 52 * wv + 110 * crest;
 
                 float rockness = 0, memory = 0;
-                for (int i = 0; i < s.Rocks.Count; i++)
+                if (Near(x, y) != 0) for (int i = 0; i < s.Rocks.Count; i++)
                 {
                     var k = s.Rocks[i]; float dx = x - k.X, dy = y - k.Y, rr = k.R + 2.4f; if (dx * dx + dy * dy > rr * rr) continue;
                     float d = MathF.Sqrt(dx * dx + dy * dy) - k.R * (.82f + .36f * M.Noise(x * .8f + i, y * .8f));
@@ -670,14 +701,14 @@ class Renderer
                     if (s.RockSeen[i] > 0) memory = MathF.Max(memory, d < 0 ? 1 : M.Sat(1 - d) * .35f);
                 }
 
-                float beam = s.Lamp ? Beam(s, x, y, cut) : 0, fog = s.FogAt(x, y);
+                float beam = s.Lamp ? BeamAt(s, angle[py * PW + px], radius[py * PW + px], cut) : 0, fog = s.FogAt(x, y);
                 float a = amb * (1.05f - .25f * depth);
                 float lr = a * .62f + beam * 1.9f, lg = a * .82f + beam * 1.12f, lb = a * 1.15f + beam * .66f;
                 r = r * lr + 3; g = g * lg + 6; b = b * lb + 13;
                 float haze = beam * (40 + 110 * fog), veil = fog * (7 + 60 * dawn + 30 * dusk + 80 * s.Flash);
                 r = r * (1 - .35f * M.Sat(fog)) + haze + veil * .8f; g = g * (1 - .35f * M.Sat(fog)) + haze * .87f + veil * .95f; b = b * (1 - .35f * M.Sat(fog)) + haze * .60f + veil * 1.15f;
                 if (memory > 0) { r += 17 * memory; g += 21 * memory; b += 27 * memory; }
-                float path = MathF.Exp(-MathF.Abs(px - mx) / (3 + depth * 22 * Sc)) * (1 - depth) * M.Smooth(.52f, .7f, wv) * (1 - dawn) * (1 - s.Storm);
+                float path = depth > .9f ? 0 : MathF.Exp(-MathF.Abs(px - mx) / (3 + depth * 22 * Sc)) * (1 - depth) * M.Smooth(.52f, .7f, wv) * (1 - dawn) * (1 - s.Storm);
                 r += 42 * path; g += 44 * path; b += 42 * path;
                 int j = py * PW + px; R[j] = r; G[j] = g; B[j] = b;
             }
@@ -694,7 +725,7 @@ class Renderer
         {
             float x = WX(px + .5f), y = WY(py + .5f), gap = MathF.Abs(y - s.HarbourY);
             float edge = Sim.CoastX + (M.Noise(y * .25f, 9) - .5f) * 4 + (gap < 5 ? 9 : 0);
-            float beam = s.Lamp ? Beam(s, x, y, cut) : 0;
+            float beam = s.Lamp ? BeamAt(s, angle[py * PW + px], radius[py * PW + px], cut) : 0;
             if (gap is > 4 and < 6 && x > Sim.CoastX - 2 && x < edge + 9) { float q = amb + beam; Put(px, py, 120 * q, 112 * q, 100 * q); continue; }
             if (x < edge) continue;
             float n = M.Noise(x * .5f, y * .5f), k = amb + beam * .9f;
@@ -782,9 +813,11 @@ class Renderer
             float lab = M.Sat(1.5f - (s.T - k.Seen));
             if (lab > .05f && s.T > 1)
             {
-                string l = k.Kind == Kind.Tender ? $"{k.Name} · oil" : $"{k.Name} · {k.Souls}"; int tx = (int)(SX(k.X) - l.Length / 2f), row = (by + art.Length * unit) / 2 + 1;
+                string l = k.Kind == Kind.Tender ? $"{k.Name} · oil" : $"{k.Name} · {k.Souls}"; int ink = Fade(k.Kind == Kind.Tender ? 0xF0C060 : 0xE8E0CC, .35f + .65f * lab);
+                if (Labels != null) { Labels.Add((SX(k.X), by + art.Length * unit, l, ink)); continue; }
+                int tx = (int)(SX(k.X) - l.Length / 2f), row = (by + art.Length * unit) / 2 + 1;
                 tx = Math.Clamp(tx, 0, Math.Max(0, Cols - l.Length)); for (int tries = 0; tries < 3 && Taken(tx, row, l.Length); tries++) row++;
-                if (row < Rows - 3 && !Taken(tx, row, l.Length)) Text(tx, row, l, Fade(k.Kind == Kind.Tender ? 0xF0C060 : 0xE8E0CC, .35f + .65f * lab));
+                if (row < Rows - 3 && !Taken(tx, row, l.Length)) Text(tx, row, l, ink);
             }
         }
     }
@@ -838,6 +871,12 @@ class Renderer
             }
             x += g[0].Length * unit + gap;
         }
+    }
+
+    // ── to a canvas ──
+    public void Pixels(byte[] rgba)
+    {
+        for (int i = 0, j = 0; i < R.Length; i++, j += 4) { rgba[j] = (byte)Shoulder(R[i]); rgba[j + 1] = (byte)Shoulder(G[i]); rgba[j + 2] = (byte)Shoulder(B[i]); rgba[j + 3] = 255; }
     }
 
     // ── to the terminal ──
@@ -904,34 +943,9 @@ class Renderer
 
 // ───────────────────────────── the sound ─────────────────────────────
 
-class Sound : IDisposable
+static class Synth
 {
-    const int Rate = 22050;
-    readonly string dir, player; readonly List<Process> live = new(); readonly object gate = new();
-    volatile bool ready, closing; public bool Muted; Process sea;
-
-    public Sound(bool muted)
-    {
-        Muted = muted;
-        foreach (var p in new[] { "/usr/bin/afplay", "/usr/bin/paplay", "/usr/bin/aplay" }) if (File.Exists(p)) { player = p; break; }
-        if (player == null) return;
-        dir = Path.Combine(Path.GetTempPath(), "skerrylight-" + Environment.ProcessId);
-        new Thread(() => { try { Directory.CreateDirectory(dir); Make(); ready = true; SeaLoop(); } catch { } }) { IsBackground = true }.Start();
-    }
-
-    delegate float Voice(float t);
-    void Write(string name, float secs, float pan, Voice v)
-    {
-        int n = (int)(secs * Rate); var w = new float[n]; for (int i = 0; i < n; i++) w[i] = v(i / (float)Rate);
-        Save(name, w, pan);
-    }
-    void Save(string name, float[] w, float pan)
-    {
-        float l = MathF.Cos((pan + 1) * MathF.PI / 4), r = MathF.Sin((pan + 1) * MathF.PI / 4);
-        using var f = new BinaryWriter(File.Create(Path.Combine(dir, name + ".wav"))); int bytes = w.Length * 4;
-        f.Write("RIFF"u8); f.Write(36 + bytes); f.Write("WAVEfmt "u8); f.Write(16); f.Write((short)1); f.Write((short)2); f.Write(Rate); f.Write(Rate * 4); f.Write((short)4); f.Write((short)16); f.Write("data"u8); f.Write(bytes);
-        foreach (float s in w) { float c = MathF.Tanh(s) * 30000; f.Write((short)(c * l)); f.Write((short)(c * r)); }
-    }
+    public const int Rate = 22050;
     static float Struck(float t, float hz, float decay) => t < 0 ? 0 :
         (MathF.Sin(MathF.Tau * hz * t) * MathF.Exp(-t * decay) + .6f * MathF.Sin(MathF.Tau * hz * 2.76f * t) * MathF.Exp(-t * decay * 1.9f) + .35f * MathF.Sin(MathF.Tau * hz * 5.4f * t) * MathF.Exp(-t * decay * 3.6f)) * MathF.Min(1, t * 400);
 
@@ -942,8 +956,12 @@ class Sound : IDisposable
         return w;
     }
 
-    void Make()
+    // Each sound is worked out only when it is asked for.
+    public static List<(string Name, float Pan, Func<float[]> Make)> All()
     {
+        var all = new List<(string, float, Func<float[]>)>();
+        void Write(string name, float secs, float pan, Func<float, float> v) => all.Add((name, pan, () => { var w = new float[(int)(secs * Rate)]; for (int i = 0; i < w.Length; i++) w[i] = v(i / (float)Rate); return w; }));
+        void Save(string name, Func<float[]> make, float pan) => all.Add((name, pan, make));
         for (int p = 0; p < 5; p++)
         {
             float pan = (p - 2) * .42f;
@@ -960,8 +978,8 @@ class Sound : IDisposable
         Write("refill", 2f, 0, t => .13f * (Struck(t, 392, 2) + Struck(t - .14f, 523, 2)));
         Write("shutter", .22f, 0, t => .5f * MathF.Exp(-t * 38) * (MathF.Sin(MathF.Tau * 130 * t) + .5f * MathF.Sin(MathF.Tau * 317 * t)));
         Write("low", 2f, 0, t => .35f * MathF.Exp(-t * 2) * MathF.Min(1, t * 30) * (MathF.Sin(MathF.Tau * 98 * t) + .6f * MathF.Sin(MathF.Tau * 103.8f * t)));
-        Save("wreck", Rumble(3, 900, t => 5f * MathF.Exp(-t * 1.6f) * (.5f + .5f * MathF.Abs(MathF.Sin(t * 19)))), 0);
-        Save("thunder", Rumble(5, 170, t => 26 * MathF.Exp(-t * .75f) * (.6f + .4f * MathF.Sin(t * 7 + MathF.Sin(t * 3))) * MathF.Min(1, t * 12)), 0);
+        Save("wreck", () => Rumble(3, 900, t => 5f * MathF.Exp(-t * 1.6f) * (.5f + .5f * MathF.Abs(MathF.Sin(t * 19)))), 0);
+        Save("thunder", () => Rumble(5, 170, t => 26 * MathF.Exp(-t * .75f) * (.6f + .4f * MathF.Sin(t * 7 + MathF.Sin(t * 3))) * MathF.Min(1, t * 12)), 0);
         Write("far", 7f, .1f, t => { float s = 0; for (int i = 0; i < 26; i++) s += Struck(t - i * .24f, 2350 + 190 * (i * 7 % 3), 9); return .055f * s * MathF.Sin(MathF.PI * t / 7); });
         foreach (var m in new[] { "N", "NE", "E", "SE", "S", "SW", "W", "NW" })
         {
@@ -970,9 +988,45 @@ class Sound : IDisposable
             Write("morse" + code.Replace(' ', '_').Replace('.', 'o'), at * Sim.Dot + .1f, 0, t => { foreach (var (a, b) in on) if (t >= a && t < b) return .13f * MathF.Sin(MathF.Tau * 660 * t) * MathF.Min(1, MathF.Min(t - a, b - t) * 200); return 0; });
         }
         // swell that comes back round to where it began, so the loop has no seam
-        const float len = 32; Save("sea", Rumble(len, 520, t => .75f * MathF.Sin(MathF.PI * M.Sat(t < 1 ? t / 2 : t > len - 1 ? (len - t) / 2 : .5f)) * (1.1f + .5f * MathF.Sin(MathF.Tau * t / 8) + .3f * MathF.Sin(MathF.Tau * t / 5.333f + 1))), 0);
+        const float len = 32; Save("sea", () => Rumble(len, 520, t => .75f * MathF.Sin(MathF.PI * M.Sat(t < 1 ? t / 2 : t > len - 1 ? (len - t) / 2 : .5f)) * (1.1f + .5f * MathF.Sin(MathF.Tau * t / 8) + .3f * MathF.Sin(MathF.Tau * t / 5.333f + 1))), 0);
+        return all;
     }
 
+    public static string For(Happening h)
+    {
+        int pan = (int)M.Clamp((h.X - Sim.LX) / 60 * 2.5f + 2.5f, 0, 4);
+        return h.What switch
+        {
+            Ev.Bell => "bell" + pan, Ev.Alarm => "alarm" + pan, Ev.Home => "home", Ev.Wreck => "wreck", Ev.Horn => "horn", Ev.Thunder => "thunder",
+            Ev.Shutter or Ev.Douse => "shutter", Ev.Refill => "refill", Ev.FalseLight or Ev.Empty => "low",
+            Ev.Morse => "morse" + h.Text.Replace(' ', '_').Replace('.', 'o'), _ => null
+        };
+    }
+}
+
+#if !BROWSER
+class Sound : IDisposable
+{
+    const int Rate = Synth.Rate;
+    readonly string dir, player; readonly List<Process> live = new(); readonly object gate = new();
+    volatile bool ready, closing; public bool Muted; Process sea;
+
+    public Sound(bool muted)
+    {
+        Muted = muted;
+        foreach (var p in new[] { "/usr/bin/afplay", "/usr/bin/paplay", "/usr/bin/aplay" }) if (File.Exists(p)) { player = p; break; }
+        if (player == null) return;
+        dir = Path.Combine(Path.GetTempPath(), "skerrylight-" + Environment.ProcessId);
+        new Thread(() => { try { Directory.CreateDirectory(dir); foreach (var (name, pan, make) in Synth.All()) Save(name, make(), pan); ready = true; SeaLoop(); } catch { } }) { IsBackground = true }.Start();
+    }
+
+    void Save(string name, float[] w, float pan)
+    {
+        float l = MathF.Cos((pan + 1) * MathF.PI / 4), r = MathF.Sin((pan + 1) * MathF.PI / 4);
+        using var f = new BinaryWriter(File.Create(Path.Combine(dir, name + ".wav"))); int bytes = w.Length * 4;
+        f.Write("RIFF"u8); f.Write(36 + bytes); f.Write("WAVEfmt "u8); f.Write(16); f.Write((short)1); f.Write((short)2); f.Write(Rate); f.Write(Rate * 4); f.Write((short)4); f.Write((short)16); f.Write("data"u8); f.Write(bytes);
+        foreach (float s in w) { float c = MathF.Tanh(s) * 30000; f.Write((short)(c * l)); f.Write((short)(c * r)); }
+    }
     Process Start(string name)
     {
         try
@@ -994,16 +1048,7 @@ class Sound : IDisposable
     }
     public void Toggle() { Muted = !Muted; if (Muted) lock (gate) foreach (var p in live) try { p.Kill(); } catch { } }
     public void Play(string name) { if (ready && !Muted) ThreadPool.QueueUserWorkItem(_ => Start(name)); }
-    public void Play(Happening h)
-    {
-        int pan = (int)M.Clamp((h.X - Sim.LX) / 60 * 2.5f + 2.5f, 0, 4);
-        switch (h.What)
-        {
-            case Ev.Bell: Play("bell" + pan); break; case Ev.Alarm: Play("alarm" + pan); break; case Ev.Home: Play("home"); break; case Ev.Wreck: Play("wreck"); break;
-            case Ev.Horn: Play("horn"); break; case Ev.Thunder: Play("thunder"); break; case Ev.Shutter: Play("shutter"); break; case Ev.Refill: Play("refill"); break;
-            case Ev.FalseLight or Ev.Empty: Play("low"); break; case Ev.Douse: Play("shutter"); break; case Ev.Morse: Play("morse" + h.Text.Replace(' ', '_').Replace('.', 'o')); break;
-        }
-    }
+    public void Play(Happening h) { if (Synth.For(h) is string n) Play(n); }
     public void Dispose()
     {
         closing = true; lock (gate) foreach (var p in live) try { p.Kill(); } catch { }
@@ -1094,15 +1139,12 @@ static class Term
 
 // ───────────────────────────── the watch ─────────────────────────────
 
-static class Game
+static partial class Game
 {
     const float Dt = 1 / 30f;
     static Renderer view; static Sound sound; static Sim sim;
     static float clock; static bool quit;
     const int Cream = 0xE8DFC8, Soft = 0x8F9BAE, Faint = 0x566176, Amber = 0xF2B84B, Red = 0xE8694F, Green = 0x8FD19E;
-
-    static readonly string[] WordA = { "gannet", "petrel", "herring", "tar", "brine", "lantern", "kelp", "cork", "anchor", "driftwood", "selkie", "puffin", "barnacle", "gale", "squall", "cinder", "mussel", "oyster", "plover", "whale" };
-    static readonly string[] WordB = { "ebb", "shoal", "reach", "sound", "head", "hollow", "watch", "swell", "deep", "point", "narrows", "light", "haar", "tide", "bank", "song", "hook", "ness", "race", "wake" };
 
     public static int Run(string[] args)
     {
@@ -1123,7 +1165,7 @@ static class Game
 
         string ct = Environment.GetEnvironmentVariable("COLORTERM") ?? "";
         bool full = colour ?? (ct.Contains("truecolor") || ct.Contains("24bit") || Environment.GetEnvironmentVariable("TERM_PROGRAM") != "Apple_Terminal");
-        view = new Renderer(full); sound = new Sound(mute);
+        view = new Renderer(full, DateTime.Now); sound = new Sound(mute);
         using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; quit = true; });
         using var hup = PosixSignalRegistration.Create(PosixSignal.SIGHUP, c => { c.Cancel = true; quit = true; });
         try
@@ -1150,9 +1192,6 @@ static class Game
         """;
 
     static string Tonight => DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    static string Clean(string s) { var b = new StringBuilder(); foreach (char c in s.Trim().ToLowerInvariant()) if (char.IsAsciiLetterOrDigit(c)) b.Append(c); else if (b.Length > 0 && b[^1] != '-') b.Append('-'); return b.ToString().Trim('-') is { Length: > 0 } r ? r[..Math.Min(24, r.Length)] : "nameless"; }
-    static string Another() => $"{WordA[Random.Shared.Next(WordA.Length)]}-{WordB[Random.Shared.Next(WordB.Length)]}";
-
     static bool Fit()
     {
         int w = 80, h = 24; try { w = Console.WindowWidth; h = Console.WindowHeight; } catch { }
@@ -1342,23 +1381,15 @@ static class Game
 
         if (s.MorseText != null)
         {
-            float a = s.T - s.MorseT0, at = 0; var shown = new StringBuilder();
-            foreach (char c in s.MorseText) { if (at * Sim.Dot > a) break; shown.Append(c == '.' ? '·' : c == '-' ? '−' : ' '); at += c == '.' ? 2 : c == '-' ? 4 : 2; }
+            float a = s.T - s.MorseT0; string shown = MorseSoFar(s.MorseText, a);
             float end = Sim.MorseLength(s.MorseText), k = 1 - M.Smooth(end + 9, end + 12, a);
-            if (k > 0) { view.Text(2, y + 1, "radio ", Renderer.Fade(Soft, k)); view.Text(8, y + 1, shown.ToString(), Renderer.Fade(Amber, k)); if (a > end + .5f) view.Text(20, y + 1, s.MorsePlain, Renderer.Fade(Cream, k)); }
+            if (k > 0) { view.Text(2, y + 1, "radio ", Renderer.Fade(Soft, k)); view.Text(8, y + 1, shown, Renderer.Fade(Amber, k)); if (a > end + .5f) view.Text(20, y + 1, s.MorsePlain, Renderer.Fade(Cream, k)); }
         }
         LogLine l = s.Log.Count > 0 ? s.Log[^1] : null; float age = l == null ? 99 : s.T - l.T;
         string hint = demo ? "the mate has the watch · esc" : s.T < 9 ? null : s.T < 18 ? "Move the mouse, or use ← →, to turn the lamp." : s.T < 27 ? "Hold a ship in the light until its lantern is bright, then find the next." : s.T < 36 ? "Wheel or ↑ ↓ changes the beam. Click or space closes the shutter and saves oil." : s.T < 44 ? "Bells are ships you cannot see. h sounds the horn." : null;
         if (age < 7 && (hint == null || demo || l.Tone is 1 or 2)) view.Text(2, y + 2, l.Text, Renderer.Fade(l.Tone switch { 1 => Green, 2 => Red, _ => Cream }, 1 - M.Smooth(4.5f, 7, age)));
         else if (hint != null) view.Text(2, y + 2, hint, Soft);
         string n = s.Seed; view.Text(view.Cols - n.Length - 2, y + 2, n, Faint);
-    }
-
-    static string Verdict(Sim s)
-    {
-        if (s.Relieved) return "Relieved of the light";
-        if (s.Lost == 0) return "Every ship home"; float f = s.SoulsHome / (float)s.SoulsExpected;
-        return f > .9f ? "Keeper of the light" : f > .7f ? "A hard night, well kept" : "Dawn, at least";
     }
 
     static void End(float a, string card, bool copied)
@@ -1375,8 +1406,6 @@ static class Game
         view.Centre(y + 14, copied ? "copied to the clipboard" : s.Seed, Faint);
     }
 
-    static string Marks(Sim s) { var b = new StringBuilder(); foreach (var k in s.Ships) b.Append(k.Home ? '▲' : k.Lost ? '✕' : '·'); return b.ToString(); }
-    static string Card(Sim s) => $"SKERRYLIGHT · {s.Seed}\n{Marks(s)}\n{Verdict(s)}. {s.SoulsHome}{(s.Relieved ? "" : "/" + s.SoulsExpected)} souls home, {s.Lost} ship{(s.Lost == 1 ? "" : "s")} lost.";
     static void Copy(string t) => Term.Write("\x1b]52;c;" + Convert.ToBase64String(Encoding.UTF8.GetBytes(t)) + "\x07" + PbCopy(t));
     static string PbCopy(string t)
     {
@@ -1410,6 +1439,36 @@ static class Game
     }
 }
 
+#endif
+
+// ── words used by both versions ──
+static partial class Game
+{
+    internal static readonly string[] WordA = { "gannet", "petrel", "herring", "tar", "brine", "lantern", "kelp", "cork", "anchor", "driftwood", "selkie", "puffin", "barnacle", "gale", "squall", "cinder", "mussel", "oyster", "plover", "whale" };
+    internal static readonly string[] WordB = { "ebb", "shoal", "reach", "sound", "head", "hollow", "watch", "swell", "deep", "point", "narrows", "light", "haar", "tide", "bank", "song", "hook", "ness", "race", "wake" };
+
+    internal static string Clean(string s) { var b = new StringBuilder(); foreach (char c in s.Trim().ToLowerInvariant()) if (char.IsAsciiLetterOrDigit(c)) b.Append(c); else if (b.Length > 0 && b[^1] != '-') b.Append('-'); return b.ToString().Trim('-') is { Length: > 0 } r ? r[..Math.Min(24, r.Length)] : "nameless"; }
+    internal static string Another() => $"{WordA[Random.Shared.Next(WordA.Length)]}-{WordB[Random.Shared.Next(WordB.Length)]}";
+
+    internal static string MorseSoFar(string code, float t)
+    {
+        var b = new StringBuilder(); float at = 0;
+        foreach (char c in code) { if (at * Sim.Dot > t) break; b.Append(c == '.' ? '·' : c == '-' ? '−' : ' '); at += c == '.' ? 2 : c == '-' ? 4 : 2; }
+        return b.ToString();
+    }
+
+    internal static string Verdict(Sim s)
+    {
+        if (s.Relieved) return "Relieved of the light";
+        if (s.Lost == 0) return "Every ship home"; float f = s.SoulsHome / (float)s.SoulsExpected;
+        return f > .9f ? "Keeper of the light" : f > .7f ? "A hard night, well kept" : "Dawn, at least";
+    }
+
+    internal static string Marks(Sim s) { var b = new StringBuilder(); foreach (var k in s.Ships) b.Append(k.Home ? '▲' : k.Lost ? '✕' : '·'); return b.ToString(); }
+    internal static string Card(Sim s) => $"SKERRYLIGHT · {s.Seed}\n{Marks(s)}\n{Verdict(s)}. {s.SoulsHome}{(s.Relieved ? "" : "/" + s.SoulsExpected)} souls home, {s.Lost} ship{(s.Lost == 1 ? "" : "s")} lost.";
+}
+
+#if !BROWSER
 static class Logbook
 {
     static string FileName => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "skerrylight", "log.tsv");
@@ -1428,3 +1487,4 @@ static class Logbook
         catch { return null; }
     }
 }
+#endif
