@@ -1,0 +1,14 @@
+{
+  "name": "Midwinter Arcade",
+  "short_name": "Midwinter",
+  "start_url": "./",
+  "scope": "./",
+  "display": "browser",
+  "background_color": "#0a1024",
+  "theme_color": "#0a1024",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-528.png", "sizes": "528x528", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-528.png", "sizes": "528x528", "type": "image/png", "purpose": "maskable" }
+  ]
+}
