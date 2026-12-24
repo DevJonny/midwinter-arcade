@@ -20,7 +20,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
-return Game.Run(args);
+return await Game.Run(args);
 
 // ───────────────────────────── values ─────────────────────────────
 
@@ -1053,6 +1053,22 @@ record struct Key(K What, char C = '\0', bool Shift = false, bool Alt = false, b
 
 static class Term
 {
+    static readonly Queue<Key> keys = new(); static readonly List<byte> buf = new(); static long lastByte;
+#if BROWSER     // terminal/Web.cs stands in for the terminal. One thread does everything there, so waiting has to let go of it.
+    public static int Width => Web.Width; public static int Height => Web.Height; public static bool Pads => Web.Pads; public static bool Interactive => true;
+    public static void Enter() { Web.Typed = b => { buf.AddRange(b); lastByte = Stopwatch.GetTimestamp(); }; Write("\x1b[?1002h\x1b[?2004h\x1b[2J"); }
+    public static void Leave() { }
+    public static void Write(string s) => Web.Write(s);
+    public static async Task Rest(int ms) => await Task.Delay(ms);
+    public static void Scene(string name, string more = "") => Web.Scene(name, more);
+#else
+    public static int Width => Console.WindowWidth; public static int Height => Console.WindowHeight;
+    /// True when the browser version is showing buttons under the picture, so there is no need for any in it.
+    public static bool Pads => false;
+    public static Task Rest(int ms) { Thread.Sleep(ms); return Task.CompletedTask; }
+    /// Tells the browser version which buttons would be useful.
+    public static void Scene(string name, string more = "") { }
+
     [DllImport("libc")] static extern int tcgetattr(int fd, byte[] t);
     [DllImport("libc")] static extern int tcsetattr(int fd, int act, byte[] t);
     [DllImport("libc")] static extern void cfmakeraw(byte[] t);
@@ -1060,7 +1076,6 @@ static class Term
     [DllImport("libc")] static extern int isatty(int fd);
 
     static readonly byte[] saved = new byte[512]; static bool raw; static readonly Stream stdout = Console.OpenStandardOutput();
-    static readonly Queue<Key> keys = new(); static readonly List<byte> buf = new(); static long lastByte;
     public static bool Interactive => isatty(0) == 1 && isatty(1) == 1;
 
     public static void Enter()
@@ -1072,6 +1087,7 @@ static class Term
     }
     public static void Leave() { if (!raw) return; raw = false; Write("\x1b[?2004l\x1b[?1002l\x1b[?1006l\x1b[0m\x1b[?25h\x1b[?1049l"); tcsetattr(0, 0, saved); }
     public static void Write(string s) { try { var b = Encoding.UTF8.GetBytes(s); stdout.Write(b, 0, b.Length); stdout.Flush(); } catch (IOException) { } }
+#endif
     public static bool Next(out Key k) { if (keys.Count == 0) Parse(); return keys.TryDequeue(out k); }
 
     static readonly byte[] pasteEnd = Encoding.ASCII.GetBytes("\x1b[201~");
@@ -1106,7 +1122,7 @@ static class Term
     static void Plain(int c, bool alt)
     {
         if (c is 13 or 10) keys.Enqueue(new(K.Enter)); else if (c is 127 or 8) keys.Enqueue(new(K.Back, Alt: alt)); else if (c == 9) keys.Enqueue(new(K.Tab));
-        else if (c is > 0 and < 32) keys.Enqueue(new(K.Ctrl, c < 27 ? (char)(c + 96) : c == 31 ? '/' : '?')); else if (c is >= 32 and < 127) keys.Enqueue(new(K.Char, (char)c, Alt: alt));
+        else if (c is > 0 and < 32) keys.Enqueue(new(K.Ctrl, c < 27 ? (char)(c + 96) : c switch { 31 => '/', 28 => '_', 29 => ']', _ => '?' })); else if (c is >= 32 and < 127) keys.Enqueue(new(K.Char, (char)c, Alt: alt));
     }
     static void Named(char f, int mods)
     {
@@ -1248,6 +1264,7 @@ class Editor
                     case 'c' or 'x':
                         { string s = Grab(); bool whole = s == null; clip = whole ? L[Y] + "\n" : s; Clipboard.Set(clip); if (k.C == 'c') break; Save(null); if (!whole) Cut(); else if (L.Count == 1) { L[0] = ""; X = 0; } else { Drop(Y, 1); Y = Math.Min(Y, L.Count - 1); X = Math.Min(X, L[Y].Length); } break; }
                     case 'v': { string s = Clipboard.Get() ?? clip; if (s == "") break; Save(null); Cut(); if (s.EndsWith('\n') && !s[..^1].Contains('\n')) { if (L.Count < MaxLines) { Insert(Y, s[..^1]); Y++; X = Math.Min(X, L[Y].Length); } } else Type(s); break; }
+                    case '_' or ']': { char was = X > 0 ? L[Y][X - 1] : ' '; if (was is ' ' or '(' || k.C == ']' && char.IsAsciiDigit(was)) break; Save("type"); Cut(); Type(" "); break; }     // a gap before the word that a button is about to type
                     case 'd': if (L.Count < MaxLines) { Save(null); Insert(Y + 1, L[Y]); Y++; } break;
                     case 'k': Save(null); L[Y] = L[Y][..X]; break;
                     case 'b': if (!Breaks.Remove(Y)) Breaks.Add(Y); break;
@@ -1292,6 +1309,10 @@ class Editor
 
 static class Clipboard
 {
+#if BROWSER
+    public static void Set(string s) => Web.Copy(s);
+    public static string Get() => null;                  // the page pastes for itself
+#else
     static string Run(string cmd, string input)
     {
         try
@@ -1304,6 +1325,7 @@ static class Clipboard
     }
     public static void Set(string s) { if (OperatingSystem.IsMacOS()) Run("pbcopy", s); }
     public static string Get() => OperatingSystem.IsMacOS() ? Run("pbpaste", null) : null;
+#endif
 }
 
 // ───────────────────────────── what is kept between visits ─────────────────────────────
@@ -1325,9 +1347,14 @@ static class Books
             else if (w.Length == 3 && w[0] == "note") notes[w[1]] = w[2];
         }
     }
+#if BROWSER
+    static void Kept(string path) => Web.Saved(path);
+#else
+    static void Kept(string path) { }
+#endif
     static void Write(string path, string text)
     {
-        try { Directory.CreateDirectory(Dir); string tmp = path + ".new"; File.WriteAllText(tmp, text); File.Move(tmp, path, true); Trouble = null; }
+        try { Directory.CreateDirectory(Dir); string tmp = path + ".new"; File.WriteAllText(tmp, text); File.Move(tmp, path, true); Trouble = null; Kept(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trouble = "Could not save to " + Dir + ": " + e.Message; }
     }
     public static string Trouble;
@@ -1360,11 +1387,11 @@ static class Game
           --256          force 256 colours, for older terminals
 
         Programs are saved as plain text in ~/.paternoster (or $PATERNOSTER_HOME), so you can
-        edit them anywhere. The window needs to be at least 80x24. Taller is nicer: 80x32 or more.
+        edit them anywhere. The window needs to be at least 44x24. Bigger is nicer: 80x32 or more.
         """;
 
     static bool all;
-    public static int Run(string[] args)
+    public static async Task<int> Run(string[] args)
     {
         bool? colour = null; int start = 0;
         for (int i = 0; i < args.Length; i++) switch (args[i])
@@ -1381,9 +1408,11 @@ static class Game
         string ct = Environment.GetEnvironmentVariable("COLORTERM") ?? "";
         c = new Canvas(colour ?? (ct.Contains("truecolor") || ct.Contains("24bit") || Environment.GetEnvironmentVariable("TERM_PROGRAM") != "Apple_Terminal"));
         Books.Open();
+#if !BROWSER
         using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, x => { x.Cancel = true; quit = true; });
         using var hup = PosixSignalRegistration.Create(PosixSignal.SIGHUP, x => { x.Cancel = true; quit = true; });
-        try { Term.Enter(); if (start > 0) Play(Levels.All[start - 1]); while (!quit) Title(); }
+#endif
+        try { Term.Enter(); if (start > 0) await Play(Levels.All[start - 1]); while (!quit) await Title(); }
         finally { Term.Leave(); }
         if (Books.Trouble != null) Console.Error.WriteLine(Books.Trouble);
         return 0;
@@ -1401,30 +1430,31 @@ static class Game
         return v.Passed ? 0 : 1;
     }
 
+    const int Full = 80, Least = 44;     // columns for the hotel and the program side by side, and for one above the other
     static bool Fit()
     {
-        int w = 80, h = 24; try { w = Console.WindowWidth; h = Console.WindowHeight; } catch (IOException) { }
+        int w = 80, h = 24; try { w = Term.Width; h = Term.Height; } catch (IOException) { }
         w = Math.Min(w, 400); if (w < 1 || h < 1) { w = 80; h = 24; }
         if (w != c.W || h != c.H) { c.Resize(w, h); Term.Write("\x1b[0m\x1b[2J"); }
-        if (w >= 80 && h >= 24) return true;
-        Term.Write($"\x1b[0m\x1b[2J\x1b[1;1HPaternoster needs 80x24.\r\nThis window is {w}x{h}."); c.Invalidate(); return false;
+        if (w >= Least && h >= 24) return true;
+        Term.Write($"\x1b[0m\x1b[2J\x1b[1;1HPaternoster needs 44x24.\r\nThis window is {w}x{h}."); c.Invalidate(); return false;
     }
-    static void Loop(Func<float, bool> frame)
+    static async Task Loop(Func<float, bool> frame)
     {
         var sw = Stopwatch.StartNew(); double last = 0;
         while (!quit)
         {
             double now = sw.Elapsed.TotalSeconds; float dt = (float)Math.Min(.1, now - last); last = now; clock += dt;
             if (!frame(dt)) break;
-            if (c.W >= 80 && c.H >= 24) c.Flush();
-            double spare = 1 / 30.0 - (sw.Elapsed.TotalSeconds - now); if (spare > .001) Thread.Sleep((int)(spare * 1000));
+            if (c.W >= Least && c.H >= 24) c.Flush();
+            double spare = 1 / 30.0 - (sw.Elapsed.TotalSeconds - now); await Term.Rest(Math.Max(1, (int)(spare * 1000)));
         }
     }
     // A row of "key what it does" pairs. The keys are buttons as well.
     static readonly List<(int x, int y, int w, Key k)> buttons = new();
     static void Bar(int y, params (string key, string what, Key k)[] items)
     {
-        c.Fill(0, y, c.W, 1, C.Ink); int x = 1;
+        if (Term.Pads) return; c.Fill(0, y, c.W, 1, C.Ink); int x = 1;
         foreach (var (key, what, k) in items)
         {
             int w = key.Length + what.Length + 1; if (x + w > c.W - 1) break;
@@ -1436,12 +1466,12 @@ static class Game
     static string Pips(Level l) => new string('◆', Books.Marks(l)) + new string('◇', 3 - Books.Marks(l));
 
     // ── the front desk ──
-    static void Title()
+    static async Task Title()
     {
         int n = Levels.All.Length, at = 0; if (Books.Note("last") is { } last) at = Math.Max(0, Array.FindIndex(Levels.All, l => l.Id == last));
         if (Books.Best.ContainsKey(Levels.All[at].Id)) { int next = Array.FindIndex(Levels.All, l => !Books.Best.ContainsKey(l.Id)); if (next >= 0) at = next; }
         Level go = null; int listX = 0, listY = 0; string word = null;
-        Loop(dt =>
+        await Loop(dt =>
         {
             while (Term.Next(out var raw))
             {
@@ -1453,8 +1483,9 @@ static class Game
             }
             if (!Fit()) return true;
             buttons.Clear(); c.Clear(C.Sky); int total = Math.Min(c.W, 100), x0 = (c.W - total) / 2, lit = Books.Best.Count;
-            Hotel.Facade(c, x0, 0, c.H - 2, clock, lit); int x = listX = x0 + Hotel.Width + 2, w = total - Hotel.Width - 3; bool tall = c.H >= 28;
-            int y = Math.Max(0, (c.H - n - 7) / 2);
+            int x = listX = x0 + Hotel.Width + 2, w = total - Hotel.Width - 3, y = Math.Max(0, (c.H - n - 7) / 2); Term.Scene("title");
+            if (c.W < Full) { x0 = (c.W - Hotel.Width) / 2; x = listX = x0 + 1; w = Hotel.Width - 2; int sky = c.H - n - 8; if (sky >= 18) { Hotel.Facade(c, x0, 0, sky, clock, lit); y = sky; } else y = Math.Max(0, (sky + 1) / 2); }
+            else Hotel.Facade(c, x0, 0, c.H - 2, clock, lit);
             c.Text(x, y, "THE HOTEL PATERNOSTER", C.Cream, -1, 1); c.Text(x, y + 1, "Lift operator's ledger", C.Soft, -1, 4); listY = y += 3;
             for (int i = 0; i < n; i++)
             {
@@ -1472,16 +1503,16 @@ static class Game
             Bar(c.H - 1, ("↑↓", "choose", default), ("Enter", "take the shift", new(K.Enter)), ("q", "leave, if you can", Chr('q')));
             return true;
         });
-        if (go != null) Play(go);
+        if (go != null) await Play(go);
     }
 
     // ── a shift ──
     enum Over { None, Brief, Words, Hint, Done }
     static readonly float[] Speeds = { 1.5f, 3, 6, 12, 30, 90 };
 
-    static void Play(Level l)
+    static async Task Play(Level l)
     {
-        while (l != null && !quit) { Books.Note("last", l.Id); l = new Shift(l).Go(); }
+        while (l != null && !quit) { Books.Note("last", l.Id); l = await new Shift(l).Go(); }
     }
 
     class Shift
@@ -1500,7 +1531,7 @@ static class Game
         void Save() { if (ed.Changed) { Books.Save(l, slot, ed.Text); ed.Changed = false; } unsaved = 0; }
         void Say(string s, bool bad = false) { say = s; sayBad = bad; }
 
-        public Level Go() { Loop(Frame); Save(); return next; }
+        public async Task<Level> Go() { await Loop(Frame); Save(); return next; }
 
         // ── running ──
         bool Ready()
@@ -1609,39 +1640,54 @@ static class Game
         {
             ed.Idle += dt; if (unsaved > 0 && (unsaved += dt) > 1.5f) Save();
             if (!Keys()) return false; if (over == Over.None) Advance(dt); if (!Fit()) return true;
-            buttons.Clear(); c.Clear(C.Ink); int W = c.W, H = c.H; bool wide = W >= 132; int noteW = wide ? Math.Min(46, W - Hotel.Width - 48) : 0;
+            buttons.Clear(); c.Clear(C.Ink); int W = c.W, H = c.H; bool wide = W >= 132, thin = W < Full; int bar = Term.Pads ? 0 : 1; int noteW = wide ? Math.Min(46, W - Hotel.Width - 48) : 0;
             var w = lift.W;
             // header
             c.Fill(0, 0, W, 1, C.Raised); int x = c.Text(1, 0, l.No + "  ", C.Brass, -1, 1); 
-            string right = $"Night {night + 1} of {l.Nights.Length}   Tick {w.Tick,3}  Dawn {l.Dawn}   Power {w.Power,3} "; int nameW = W - right.Length - x - 1; c.Text(x, 0, l.Name.Length > nameW ? l.Name[..(nameW - 1)] + "…" : l.Name, C.Cream, -1, 1); c.Text(W - right.Length, 0, right, running && !w.Won && w.Tick > l.Dawn * .8f ? C.Red : C.Soft);
-            int hh = H - 3; Hotel.Draw(c, 0, 1, hh, w, part, clock);
+            string right = thin ? $"Night {night + 1}/{l.Nights.Length}  {w.Tick}/{l.Dawn}  P{w.Power} " : $"Night {night + 1} of {l.Nights.Length}   Tick {w.Tick,3}  Dawn {l.Dawn}   Power {w.Power,3} "; int nameW = W - right.Length - x - 1; c.Text(x, 0, l.Name.Length > nameW ? l.Name[..(nameW - 1)] + "…" : l.Name, C.Cream, -1, 1); c.Text(W - right.Length, 0, right, running && !w.Won && w.Tick > l.Dawn * .8f ? C.Red : C.Soft);
+            int hh = H - 3; if (thin) { int least = w.Top * 2 + 2; hh = running ? Math.Clamp(H - 12, least, w.Top * 3 + 4) : H >= least + 20 ? least : 0; }
+            if (hh > 0) Hotel.Draw(c, thin ? (W - Hotel.Width) / 2 : 0, 1, hh, w, part, clock);
             // editor and dials
-            var dials = Dials(); edX = Hotel.Width + 1; edY = 2; edW = W - edX - (wide ? noteW + 2 : 0); var rows = new List<List<(string, string)>> { new() }; int used = 0;
+            var dials = Dials(); edX = Hotel.Width + 1; edY = 2; edW = W - edX - (wide ? noteW + 2 : 0); if (thin) { edX = 0; edY = 1 + hh + (running ? 0 : 1); edW = W; } var rows = new List<List<(string, string)>> { new() }; int used = 0;
             foreach (var d in dials) { int len = d.Item1.Length + d.Item2.Length + 3; if (used + len > edW - 1) { rows.Add(new()); used = 0; } rows[^1].Add(d); used += len; }
             var note = running && w.Incident != null || say != null && sayBad ? Canvas.Wrap(say ?? w.Incident, edW - 3) : null; int extra = note == null ? 0 : note.Count + 2;
-            edH = H - 2 - edY - rows.Count - 1 - extra;
-            c.Fill(edX - 1, 1, 1, H - 3, C.Ink); c.Fill(edX, 1, edW, 1, C.Ink);
-            string size = $"{script.Size} {(script.Size == 1 ? "line" : "lines")} "; c.Text(edX + 1, 1, "Program ", C.Soft); c.Text(edX + 9, 1, "ABC"[slot].ToString(), C.Brass, -1, 1); c.Text(edX + edW - size.Length, 1, size, C.Faint);
-            if (running) { string st = lift.W.Incident != null ? "incident" : lift.W.Won ? "night over" : playing ? "running " + new string('›', speed + 1) : "paused"; c.Text(edX + 13, 1, st, lift.W.Incident != null ? C.Red : C.Green, -1, 4); }
+            if (thin) { if (rows.Count > 1 && (running || note != null)) rows.RemoveRange(1, rows.Count - 1); if (note != null) { rows.Clear(); extra = Math.Min(note.Count, Math.Max(1, H - 1 - bar - edY)); } }
+            edH = thin ? Math.Max(0, H - 1 - bar - edY - rows.Count - extra) : H - 2 - edY - rows.Count - 1 - extra;
+            if (!thin) c.Fill(edX - 1, 1, 1, H - 3, C.Ink); int top = edY - 1; if (!thin || !running) {
+            c.Fill(edX, top, edW, 1, C.Ink);
+            string size = $"{script.Size} {(script.Size == 1 ? "line" : "lines")} "; c.Text(edX + 1, top, "Program ", C.Soft); c.Text(edX + 9, top, "ABC"[slot].ToString(), C.Brass, -1, 1); c.Text(edX + edW - size.Length, top, size, C.Faint); }
+            if (running && !thin) { string st = lift.W.Incident != null ? "incident" : lift.W.Won ? "night over" : playing ? "running " + new string('›', speed + 1) : "paused"; c.Text(edX + 13, 1, st, lift.W.Incident != null ? C.Red : C.Green, -1, 4); }
             ed.Draw(c, edX, edY, edW, edH, !running, clock, script, running ? lift.Line : -1, running && lift.Testing ? lift.Tested : null, w.Incident != null);
             int y = edY + edH;
-            if (note != null) { c.Fill(edX, y, edW, extra, 0x3A1C22); int ny = y + 1; foreach (var s in note) c.Text(edX + 2, ny++, s, 0xFFD9C8); y += extra; }
-            c.Fill(edX, y, edW, rows.Count + 1, C.Ink);
+            if (note != null) { c.Fill(edX, y, edW, extra, 0x3A1C22); int ny = thin ? y : y + 1; foreach (var s in note.Take(extra)) c.Text(edX + 2, ny++, s, 0xFFD9C8); y += extra; }
+            c.Fill(edX, y, edW, rows.Count + (thin ? 0 : 1), C.Ink);
             foreach (var r in rows) { int dx = edX + 1; foreach (var (a, b) in r) { dx = c.Text(dx, y, a + " ", C.Faint); dx = c.Text(dx, y, b, running ? C.Cream : C.Soft, -1, 1) + 2; } y++; }
             if (wide) Aside(W - noteW, 1, noteW, H - 3);
             // help line
-            c.Fill(0, H - 2, W, 1, C.Ink); string help = null; int hc = C.Soft;
+            int hy = H - 1 - bar; c.Fill(0, hy, W, 1, C.Ink); string help = null; int hc = C.Soft;
             if (say != null && !sayBad) help = say;
             else if (say == null && !running && script.Error is { } f && (ed.Idle > 1.1f || f.Line != ed.Y)) { help = $"Line {f.Line + 1}: {f.Message}"; hc = C.Red; }
             else if (!running) { string wd = ed.WordAt(); if (wd is "b" or "c" or "d") wd = "a"; if (wd == "open" && l.Words.Contains("open N")) wd = "open N"; if (l.Words.Contains(wd) && About(wd) is { } t) help = t; else help = l.Banned.Contains(wd) ? "The call wire is down tonight." : null; }
             else if (lift.W.Won) help = night + 1 < l.Nights.Length ? "Everyone is in bed. On to the next night." : "Everyone is in bed.";
-            if (help != null) { int gap = help.IndexOf("  "); if (gap > 0 && hc == C.Soft && say == null) { int hx = c.Code(1, H - 2, help[..gap], 0, 99); c.Text(hx + 2, H - 2, help[(gap + 2)..], C.Soft, -1, 0, W - hx - 3); } else c.Text(1, H - 2, help, hc, -1, 0, W - 2); }
+            if (thin && help != null && help.Length > W - 2 && edH > 2) { var two = Canvas.Wrap(help.Replace("  ", ": "), W - 2); int up = Math.Min(two.Count, 4); c.Fill(0, H - bar - up, W, up, C.Ink); for (int q = 0; q < up; q++) c.Text(1, H - bar - up + q, two[q], hc); }
+            else if (help != null) { int gap = help.IndexOf("  "); if (gap > 0 && hc == C.Soft && say == null) { int hx = c.Code(1, hy, help[..gap], 0, 99); c.Text(hx + 2, hy, help[(gap + 2)..], C.Soft, -1, 0, W - hx - 3); } else c.Text(1, hy, help, hc, -1, 0, W - 2); }
             if (!running) Bar(H - 1, ("^R", "run", Ctl('r')), ("^T", "step", Ctl('t')), ("^W", "words", Ctl('w')), ("^N", "note", Ctl('n')), ("^G", "hint", Ctl('g')), ("^O", "program", Ctl('o')), ("Esc", "ledger", new(K.Esc)), ("^Z", "undo", Ctl('z')), ("^B", "stop here", Ctl('b')), ("^D", "copy line", Ctl('d')), ("^/", "comment", Ctl('/')));
             else if (w.Incident != null) Bar(H - 1, ("←", "step back", new(K.Left)), ("Space", "watch again", Chr(' ')), ("n", "next night", Chr('n')), ("Esc", "edit", new(K.Esc)));
             else Bar(H - 1, ("Space", playing ? "pause" : "play", Chr(' ')), ("←→", "step", new(K.Right)), ("↑↓", "speed", new(K.Up)), ("f", "finish", Chr('f')), ("n", "next night", Chr('n')), ("Esc", "edit", new(K.Esc)));
 
-            if (over == Over.Brief) Brief(); else if (over == Over.Words) Words(); else if (over == Over.Hint) Hint(); else if (over == Over.Done) Done();
+            Tell(); if (over == Over.Brief) Brief(); else if (over == Over.Words) Words(); else if (over == Over.Hint) Hint(); else if (over == Over.Done) Done();
             return true;
+        }
+
+        // Which buttons somebody without a keyboard wants: the words that could come next, or the ones for watching.
+        void Tell()
+        {
+            if (over != Over.None) { Term.Scene("over", over.ToString().ToLowerInvariant() + (over == Over.Hint && hints > 1 ? "2" : "")); return; }
+            if (running) { Term.Scene("running", lift.W.Incident != null ? "stuck" : playing ? "playing" : "paused"); return; }
+            var ok = l.Words; string before = ed.L[ed.Y][..ed.X].Trim(); string first = before.Split(' ')[0]; IEnumerable<string> next;
+            if (before.Contains('#') || before is "up" or "down" or "again") next = []; else if (before == "") next = Script.Verbs; else if (before == "else") next = ["if"]; else if (before == "set") next = Script.Pads;
+            else next = Script.Senses.Concat(Script.Pads).Append("none").Concat(Script.Kinds.Skip(1).Where(k => l.Cast.Any(q => q.ToString().ToLowerInvariant() == k))).Concat(["="]).Concat(first is "if" or "while" or "else" ? ["<>", "<", ">", "<=", ">=", "and", "or", "not"] : []).Concat(["+", "-"]).Where(k => k != "=" || first != "go" && first != "open" && first != "wait").Concat("0123456789".Select(d => d.ToString()));
+            Term.Scene("editing", string.Join(' ', next.Where(k => ok.Contains(k) || k is "=" && before != "" && first == "set" || char.IsAsciiDigit(k[0]))));
         }
 
         List<(string, string)> Dials()
@@ -1679,45 +1725,45 @@ static class Game
         }
         void Brief()
         {
-            c.Dim(.55f); int w = Math.Min(76, c.W - 4); var text = Letter(w - 6); int news = l.New.Count(n => Script.Help.ContainsKey(n) && !Quiet(n)); if (c.H < 34 && l.New.Length > 6) news = Math.Min(news, 0);
-            int room = c.H - 2, h = Math.Min(room, text.Count + 5 + (news > 0 ? 1 + NewRows(w - 6) : 0)); int x = (c.W - w) / 2, y = (c.H - h) / 2;
-            if (text.Count + 5 + 1 + NewRows(w - 6) > room) { news = 0; h = Math.Min(room, text.Count + 5); y = (c.H - h) / 2; }
-            c.Box(x, y, w, h, C.Panel, C.Brass); c.Text(x + 3, y, $" {l.No}. {l.Name} ", C.Brass, -1, 1); int cy = y + 2;
+            bool thin = c.W < Full; int edge = thin ? 2 : 3; c.Dim(.55f); int w = Math.Min(76, c.W - (thin ? 0 : 4)); var text = Letter(w - 2 * edge); int news = l.New.Count(n => Script.Help.ContainsKey(n) && !Quiet(n)); if (c.H < 34 && l.New.Length > 6) news = Math.Min(news, 0);
+            int room = c.H - (thin ? 0 : 2), h = Math.Min(room, text.Count + 5 + (news > 0 ? 1 + NewRows(w - 2 * edge) : 0)); int x = (c.W - w) / 2, y = (c.H - h) / 2;
+            if (text.Count + 5 + 1 + NewRows(w - 2 * edge) > room) { news = 0; h = Math.Min(room, text.Count + 5); y = (c.H - h) / 2; }
+            c.Box(x, y, w, h, C.Panel, C.Brass); c.Text(x + edge, y, $" {l.No}. {l.Name} ", C.Brass, -1, 1); int cy = y + 2;
             int sx = x + w - 3; if (y >= 3) foreach (var k in l.Cast.Where(k => l.New.Contains(k.ToString().ToLowerInvariant()) || l.No == 15).Reverse()) { sx -= 4; Hotel.Sprite(c, sx, (y - 2) * 2, k, 1, false); }
-            foreach (var s in text) { if (cy >= y + h - 2) break; c.Rich(x + 3, cy++, s, C.Cream); }
-            if (news > 0) { cy++; NewWords(x + 3, cy, w - 6, y + h - 2); }
-            string foot = " Enter: begin   ^W: all the words you know "; c.Text(x + w - foot.Length - 2, y + h - 1, foot, C.Soft);
+            foreach (var s in text) { if (cy >= y + h - 2) break; c.Rich(x + edge, cy++, s, C.Cream); }
+            if (news > 0) { cy++; NewWords(x + edge, cy, w - 2 * edge, y + h - 2); }
+            string foot = Term.Pads ? "" : thin ? " Enter: begin " : " Enter: begin   ^W: all the words you know "; c.Text(x + w - foot.Length - 2, y + h - 1, foot, C.Soft);
         }
         int NewRows(int w) { int r = 0; foreach (var n in l.New) if (Script.Help.TryGetValue(n, out var h) && !Quiet(n)) r += Canvas.Wrap(h[(h.IndexOf("  ") + 2)..], w - 12).Count; return r; }
         void Words()
         {
-            c.Dim(.55f); int w = Math.Min(92, c.W - 4), h = c.H - 2, x = (c.W - w) / 2, y = 1; c.Box(x, y, w, h, C.Panel, C.Brass); c.Text(x + 3, y, " Every word you have been taught ", C.Brass, -1, 1);
+            c.Dim(.55f); bool thin = c.W < Full; int w = Math.Min(92, c.W - (thin ? 0 : 4)), h = c.H - 2, x = (c.W - w) / 2, y = 1, tw = thin ? w - 7 : w - 24; c.Box(x, y, w, h, C.Panel, C.Brass); c.Text(x + 3, y, " Every word you have been taught ", C.Brass, -1, 1);
             var rows = new List<(string a, string b, int k)>(); var ok = l.Words;
-            void Part(string title, IEnumerable<string> ws) { var f = ws.Where(q => ok.Contains(q) && Script.Help.ContainsKey(q)).ToList(); if (f.Count == 0) return; if (rows.Count > 0) rows.Add(("", "", 0)); rows.Add((title, "", 1)); foreach (var q in f) { string t = About(q); int g = t.IndexOf("  "); int i = 0; foreach (var s in Canvas.Wrap(t[(g + 2)..], w - 24)) rows.Add((i++ == 0 ? t[..g] : "", s, 2)); } }
+            void Part(string title, IEnumerable<string> ws) { var f = ws.Where(q => ok.Contains(q) && Script.Help.ContainsKey(q)).ToList(); if (f.Count == 0) return; if (rows.Count > 0) rows.Add(("", "", 0)); rows.Add((title, "", 1)); foreach (var q in f) { string t = About(q); int g = t.IndexOf("  "); int i = 0; foreach (var s in Canvas.Wrap(t[(g + 2)..], tw)) { if (thin && i == 0) rows.Add((t[..g], "", 2)); rows.Add((i++ == 0 && !thin ? t[..g] : "", s, 2)); } } }
             Part("Things to do", new[] { "go", "open", "open N", "wait", "up", "down", "set" }); Part("Deciding", new[] { "if", "else", "while", "and", "or", "not" });
             Part("Things to ask", Script.Senses.Concat(new[] { "a", "none" })); Part("Guests", Script.Kinds.Skip(1));
             rows.Add(("", "", 0)); rows.Add(("The editor", "", 1));
-            foreach (var (a, b) in new[] { ("Tab", "finishes a word, or indents. Shift+Tab goes the other way."), ("^R  ^T", "run, step one line. ^R again skips to the verdict."), ("^Z  ^Y", "undo, redo."), ("^X ^C ^V", "cut, copy, paste. With nothing selected, the whole line."), ("^D", "duplicate the line."), ("^K", "delete to the end of the line."), ("^/", "comment a line out, or back in. Comments start with # and are free."), ("^B", "stop here: the lift pauses before this line. Or click the line number."), ("Shift+arrows", "select. So does dragging the mouse."), ("Opt+↑↓", "move a line up or down, if your terminal passes it on."), ("^Q", "save and quit.") }) { int i = 0; foreach (var s in Canvas.Wrap(b, w - 24)) rows.Add((i++ == 0 ? a : "", s, 3)); }
+            foreach (var (a, b) in new[] { ("Tab", "finishes a word, or indents. Shift+Tab goes the other way."), ("^R  ^T", "run, step one line. ^R again skips to the verdict."), ("^Z  ^Y", "undo, redo."), ("^X ^C ^V", "cut, copy, paste. With nothing selected, the whole line."), ("^D", "duplicate the line."), ("^K", "delete to the end of the line."), ("^/", "comment a line out, or back in. Comments start with # and are free."), ("^B", "stop here: the lift pauses before this line. Or click the line number."), ("Shift+arrows", "select. So does dragging the mouse."), ("Opt+↑↓", "move a line up or down, if your terminal passes it on."), ("^Q", "save and quit.") }) { int i = 0; foreach (var s in Canvas.Wrap(b, tw)) { if (thin && i == 0) rows.Add((a, "", 3)); rows.Add((i++ == 0 && !thin ? a : "", s, 3)); } }
             wordScroll = Math.Clamp(wordScroll, 0, Math.Max(0, rows.Count - (h - 4)));
-            for (int j = 0; j < h - 4 && j + wordScroll < rows.Count; j++) { var (a, b, k) = rows[j + wordScroll]; if (k == 1) c.Text(x + 3, y + 2 + j, a, C.Brass, -1, 4); else { if (k == 3) c.Text(x + 3, y + 2 + j, a, C.Cream); else c.Code(x + 3, y + 2 + j, a, 0, 99); c.Text(x + 19, y + 2 + j, b, C.Soft); } }
+            for (int j = 0; j < h - 4 && j + wordScroll < rows.Count; j++) { var (a, b, k) = rows[j + wordScroll]; if (k == 1) c.Text(x + 3, y + 2 + j, a, C.Brass, -1, 4); else { if (k == 3) c.Text(x + 3, y + 2 + j, a, C.Cream); else c.Code(x + 3, y + 2 + j, a, 0, 99); c.Text(x + (thin ? 5 : 19), y + 2 + j, b, C.Soft); } }
             c.Text(x + 3, y + h - 1, rows.Count > h - 4 ? " ↑↓ more   Esc close " : " Esc close ", C.Soft);
         }
         void Hint()
         {
             c.Dim(.45f); int w = Math.Min(70, c.W - 6); var a = Canvas.Wrap(l.Hint1, w - 6); var b = hints > 1 ? Canvas.Wrap(l.Hint2, w - 6) : new(); int h = a.Count + b.Count + 6 + (b.Count > 0 ? 1 : 0), x = (c.W - w) / 2, y = (c.H - h) / 2;
             c.Box(x, y, w, h, C.Panel, C.Violet); c.Text(x + 3, y, " The night porter leans over ", C.Violet, -1, 1); int cy = y + 2; foreach (var s in a) c.Rich(x + 3, cy++, s, C.Cream); if (b.Count > 0) { cy++; foreach (var s in b) c.Rich(x + 3, cy++, s, C.Cream); }
-            c.Text(x + 3, y + h - 2, hints > 1 ? "Esc: thank him" : "m: ask him to be plainer    Esc: thank him", C.Faint);
+            c.Text(x + 3, y + h - 2, Term.Pads ? "" : hints > 1 ? "Esc: thank him" : c.W < Full ? "m: plainer please   Esc: thanks" : "m: ask him to be plainer    Esc: thank him", C.Faint);
         }
         void Done()
         {
-            c.Dim(.6f); int w = Math.Min(66, c.W - 6); var t = Canvas.Wrap(l.After, w - 6); int h = t.Count + 13, x = (c.W - w) / 2, y = (c.H - h) / 2; c.Box(x, y, w, h, C.Panel, C.Brass);
+            c.Dim(.6f); bool thin = c.W < Full; int w = Math.Min(66, c.W - (thin ? 0 : 6)); var t = Canvas.Wrap(l.After, w - 6); var at = thin ? (now: 10, better: 0, best: 17, house: 24, mark: 31) : (now: 14, better: 20, best: 29, house: 41, mark: 48); int h = Math.Min(c.H, t.Count + 13), x = (c.W - w) / 2, y = (c.H - h) / 2; c.Box(x, y, w, h, C.Panel, C.Brass);
             c.Text(x + 3, y, " Everyone is where they asked to be ", C.Brass, -1, 1); int cy = y + 2; foreach (var s in t) c.Rich(x + 3, cy++, s, C.Cream); cy++;
-            c.Text(x + 14, cy, "this program", C.Faint); c.Text(x + 29, cy, "your best", C.Faint); c.Text(x + 41, cy, "house record", C.Faint); cy++; var s0 = verdict.Score; var best = Books.Best[l.Id];
-            void Row(string n, int v, int was, int b, int house) { bool rec = v <= house; c.Text(x + 3, cy, n, C.Soft); c.Text(x + 14, cy, v.ToString(), rec ? C.Brass : C.Cream, -1, 1); if (had && v < was) c.Text(x + 20, cy, "better", C.Green, -1, 4); c.Text(x + 29, cy, b.ToString(), C.Soft); c.Text(x + 41, cy, house.ToString(), C.Soft); c.Text(x + 48, cy, b < house ? "◆ beaten" : b == house ? "◆ equalled" : "◇", b <= house ? C.Brass : C.Faint); cy++; }
+            c.Text(x + at.now, cy, thin ? "this" : "this program", C.Faint); c.Text(x + at.best, cy, thin ? "best" : "your best", C.Faint); c.Text(x + at.house, cy, thin ? "house" : "house record", C.Faint); cy++; var s0 = verdict.Score; var best = Books.Best[l.Id];
+            void Row(string n, int v, int was, int b, int house) { bool rec = v <= house; c.Text(x + 3, cy, n, C.Soft); c.Text(x + at.now, cy, v.ToString(), rec ? C.Brass : C.Cream, -1, 1); if (had && v < was && !thin) c.Text(x + at.better, cy, "better", C.Green, -1, 4); c.Text(x + at.best, cy, b.ToString(), C.Soft); c.Text(x + at.house, cy, house.ToString(), C.Soft); c.Text(x + at.mark, cy, b < house ? "◆ beaten" : b == house ? "◆ equalled" : "◇", b <= house ? C.Brass : C.Faint); cy++; }
             Row("Time", s0.Time, before.Time, best.Time, l.House.Time); Row("Lines", s0.Lines, before.Lines, best.Lines, l.House.Lines); Row("Power", s0.Power, before.Power, best.Power, l.House.Power); cy++;
             bool sweep = s0.Time <= l.House.Time && s0.Lines <= l.House.Lines && s0.Power <= l.House.Power;
-            foreach (var s in sweep ? new[] { "All three, with one program.", "The brass plate is being engraved." } : new[] { "Time, lines and power often pull against each other.", "It need not be the same program that takes all three." }) c.Text(x + 3, cy++, s, C.Faint, -1, 4);
-            string foot = l.No < Levels.All.Length ? "Enter: next shift   e: improve this one   l: ledger" : "Enter: go home   e: improve this one"; c.Text(x + 3, y + h - 2, foot, C.Soft);
+            foreach (var s in sweep ? new[] { "All three, with one program.", "The brass plate is being engraved." } : new[] { "Time, lines and power often pull against each other.", "It need not be the same program that takes all three." }) foreach (var q in Canvas.Wrap(s, w - 5)) if (cy < y + h - 2) c.Text(x + 3, cy++, q, C.Faint, -1, 4);
+            string foot = l.No < Levels.All.Length ? "Enter: next shift   e: improve this one   l: ledger" : "Enter: go home   e: improve this one"; if (Term.Pads) foot = ""; else if (thin) foot = "Enter: next   e: improve   l: ledger"; c.Text(x + 3, y + h - 2, foot, C.Soft);
         }
     }
 }

@@ -8,7 +8,11 @@ Sixteen nights in a haunted hotel. The guests want to go up and down. Some of th
 
 Then try to do it in fewer lines, with less power or in less time.
 
-## How to start
+## In a browser
+
+[Open it here](https://devjonny.github.io/midwinter-arcade/paternoster/), with nothing to install. On a phone you build the program from word buttons, because every word in the language is known. A big screen and a keyboard are still nicer for the later nights. The page in `web/` runs the same `.cs` file, compiled to WebAssembly.
+
+## In a terminal
 
 You need the .NET SDK, version 11.
 

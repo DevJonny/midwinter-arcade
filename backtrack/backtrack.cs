@@ -36,7 +36,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
-return App.Start(args);
+return await App.Start(args);
 
 // ───────────────────────────── the tree ─────────────────────────────
 
@@ -505,7 +505,12 @@ sealed class Engine(Code prog, string text)
 sealed class Pattern
 {
     public readonly string Text; public readonly RegexOptions Opt; public readonly Regex Real; public readonly Node Root; public readonly Code Prog;
-    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
+    /// How long the real Regex may think. The browser has one thread for everything, so it waits less there.
+#if BROWSER
+    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(.3); public const string Long = "over 0.3 seconds";
+#else
+    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(1); public const string Long = "over a second";
+#endif
     public Pattern(string text, RegexOptions o) { Text = text; Opt = o; Real = new Regex(text, o, Patience); Root = Parser.Parse(text, Real); Prog = new Code(Root, Real); }
 
     /// The same pattern with a check that never fails after every piece of it. That stops .NET's optimiser from
@@ -758,7 +763,7 @@ sealed class Verdict
                 v.Differs = $"Regex.Match {says}, and that is what your program will get. " + (trick ? "The ride shows the pattern as written. .NET's optimiser rewrites this one and changes the answer: spelled so that it can't, .NET agrees with the ride." : "Don't trust the ride on this pattern.");
             }
         }
-        catch (RegexMatchTimeoutException) { v.Differs = "Regex.Match took over a second on this text, so I stopped it."; }
+        catch (RegexMatchTimeoutException) { v.Differs = $"Regex.Match took {Pattern.Long} on this text, so I stopped it."; }
         if (run.Match) { v.Matched(p, text, run); return v; }
         v.Head = run.Tired ? v.Differs != null ? "No answer in time" : m.Success ? $"Match: {Words.Quote(m.Value, 60)}" : "No match" : "No match"; v.Match = run.Tired && m is { Success: true };
         if (run.Tired) { v.Lines.Add($"The ride is too long to show whole: I stopped it after {run.Steps:n0} steps." + (v.Differs == null ? " The answer is from Regex.Match, which went on." : "") + " The rest is about the part I saw."); if (v.Match) return v; }
@@ -823,7 +828,7 @@ sealed class Verdict
     (int at, List<CharTest> want) edits = (-1, null);
 
     /// Small changes, each one tried on the real Regex. Only those that work are kept.
-    public void Suggest(Pattern p, string text, CancellationToken stop)
+    public async Task Suggest(Pattern p, string text, CancellationToken stop)
     {
         string pat = p.Text; var opt = p.Opt; var nodes = p.Prog.Nodes;
         if (Match)
@@ -839,7 +844,7 @@ sealed class Verdict
         if ((opt & RegexOptions.Multiline) == 0 && text.Contains('\n')) Opt(RegexOptions.Multiline, "Let ^ and $ match at every line (Multiline)");
         if ((opt & RegexOptions.Singleline) == 0 && text.Contains('\n')) Opt(RegexOptions.Singleline, "Let . match line breaks too (Singleline)");
         if ((opt & RegexOptions.IgnorePatternWhitespace) != 0) Opt(RegexOptions.IgnorePatternWhitespace, "Stop ignoring the spaces in your pattern (IgnorePatternWhitespace)");
-        if (stop.IsCancellationRequested) return;
+        await Term.Breathe(); if (stop.IsCancellationRequested) return;
 
         var tried = new HashSet<string> { text };
         bool Text(string t, string say) { if (Fixes.Count >= 5 || t.Length > 200_000 || !tried.Add(t)) return false; var m = Try(pat, opt, t); if (!Works(m)) return false; Fixes.Add(new(say + $", and it matches {Words.Quote(m.Value)}.", Text: t)); return true; }
@@ -850,7 +855,7 @@ sealed class Verdict
             tidy = Text(clean.ToString(), text.Contains('\r') && text.All(c => !Words.Sneaky(c) || c == '\r') ? "Take the \\r out of the text's line endings" : $"There is {Words.Name(text[odd])} at character {odd + 1} of the text. Swap it for the plain one");
         }
         if (!tidy && text.Length > 0 && char.IsWhiteSpace(text[^1])) tidy = Text(text.TrimEnd(), "Take the white space off the end of the text"); if (!tidy && text.Length > 0 && char.IsWhiteSpace(text[0])) tidy = Text(text.TrimStart(), "Take the white space off the start of the text");
-        int at = edits.at; if (at > text.Length) at = -1;
+        await Term.Breathe(); int at = edits.at; if (at > text.Length) at = -1;
         if (at >= 0 && !tidy && !p.Real.RightToLeft)
         {
             bool done = false;
@@ -862,7 +867,7 @@ sealed class Verdict
         bool refs = nodes.Any(n => n.K is Kind.Ref or Kind.IfRef || n.Uncap >= 0); var hit = new List<Node>(); int looked = 0;
         foreach (var n in nodes.Skip(1).Where(n => n.K is not (Kind.Empty or Kind.Seq) && n.Up.K is not Kind.IfExpr && !(refs && n.All().Any(k => k.K == Kind.Cap))).OrderBy(n => n.To - n.From).ThenByDescending(n => n.From))
         {
-            if (Fixes.Count >= 5 || hit.Count >= 2 || ++looked > 60 || stop.IsCancellationRequested) break; if (hit.Any(h => h.From >= n.From && h.To <= n.To)) continue; if (n.K != Kind.Loop && n.Up.K == Kind.Loop && n.Up.Min == 0) continue;
+            await Term.Breathe(); if (Fixes.Count >= 5 || hit.Count >= 2 || ++looked > 60 || stop.IsCancellationRequested) break; if (hit.Any(h => h.From >= n.From && h.To <= n.To)) continue; if (n.K != Kind.Loop && n.Up.K == Kind.Loop && n.Up.Min == 0) continue;
             string q = n.K == Kind.Lit && n.Up.K == Kind.Loop ? pat[..n.Up.From] + "(?:)" + pat[n.Up.To..] : pat[..n.From] + "(?:)" + pat[n.To..]; var m = Try(q, opt, text); if (!Works(m)) continue; hit.Add(n); string cut = pat[n.From..n.To], rest = pat[..n.From] + pat[n.To..]; if (n.Up.K == Kind.Loop) { hit.Remove(n); continue; }
             Fixes.Add(new($"Without {(cut.Length > 40 ? cut[..39] + "…" : Words.Vis(cut))} the rest of the pattern matches {Words.Quote(m.Value)}.", Try(rest, opt, text) is { } k && k.Success && k.Value == m.Value ? rest : q));
         }
@@ -880,7 +885,13 @@ sealed class Danger
     public bool Mild => !Exponential && Degree == 2 && Times.Count > 0 && Times.First(t => t.ms > 100 || t.n == Times[^1].n).len > 4000;
     public string Attack(int n) => Prefix + string.Concat(Enumerable.Repeat(Pump, n)) + Suffix;
 
-    public static Danger Find(Pattern p, CancellationToken stop, string sample = "")
+    #if BROWSER
+    const double Limit = .4, Slow = 120; const string Here = ", here in the browser,";        // seconds before giving up on a text, and milliseconds that prove the point
+#else
+    const double Limit = 1.5, Slow = 350; const string Here = "";
+#endif
+
+    public static async Task<Danger> Find(Pattern p, CancellationToken stop, string sample = "")
     {
         if (p.Real.RightToLeft) return null;
         var loops = p.Prog.Nodes.Where(n => n.K == Kind.Loop && (n.Max == int.MaxValue || n.Max - n.Min >= 12) && !n.Rtl).Take(16).ToList(); if (loops.Count == 0) return null;
@@ -893,15 +904,15 @@ sealed class Danger
             foreach (char c in chars) if (l.All().Any(n => n.Tests != null && n.Tests.Any(t => t.Has(c)))) pumps.Add(c.ToString());
             foreach (string pump in pumps.Take(9)) foreach (string suf in new[] { "!", "", "\n!", " ", "a", "0" })
             {
-                if (stop.IsCancellationRequested) return null;
+                await Term.Breathe(); if (stop.IsCancellationRequested) return null;
                 long Cost(int n, long cap) => new Engine(p.Prog, pre + string.Concat(Enumerable.Repeat(pump, n)) + suf).Go(0, 0, cap, stop) is var x && !x.Match || x.Tired ? Math.Min(x.Steps, cap) : 0;
                 const long Cap = 300_000; double a = Cost(8, Cap), b = Cost(14, Cap), c = Cost(20, Cap); if (b == 0 || c == 0) continue;
-                if (b > 2.5 * a && (c >= Cap ? b / a > 7 || b >= Cap : c / b > 3 && c / b > .8 * b / a)) return new Danger { Exponential = true, Loop = l, Prefix = pre, Pump = pump, Suffix = suf }.Prove(p, stop, sample);
+                if (b > 2.5 * a && (c >= Cap ? b / a > 7 || b >= Cap : c / b > 3 && c / b > .8 * b / a)) return await new Danger { Exponential = true, Loop = l, Prefix = pre, Pump = pump, Suffix = suf }.Prove(p, stop, sample);
                 double d = Cost(60, Cap), e = Cost(120, Cap); if (d == 0 || e == 0) continue; double deg = e >= Cap ? Math.Log(c / b) / Math.Log(20 / 14.0) : Math.Log2(e / d); if (deg < 1.6) continue;
                 int whole = (int)Math.Round(deg); long cost = whole * 1_000_000_000L + (long)e / Math.Max(1, pump.Length); if (cost > bestCost) { bestCost = cost; best = new Danger { Degree = Math.Max(2, whole), Loop = l, Prefix = pre, Pump = pump, Suffix = suf }; }
             }
         }
-        return best?.Prove(p, stop, sample);
+        return best == null ? null : await best.Prove(p, stop, sample);
     }
 
     /// One thing the piece can match. Loops go round as few times as allowed, or once if pumping.
@@ -931,12 +942,12 @@ sealed class Danger
 
     static double Time(Regex x, string t, out bool ran, out bool match) { var w = Stopwatch.StartNew(); match = false; try { match = x.IsMatch(t); ran = true; } catch (RegexMatchTimeoutException) { ran = false; } return w.Elapsed.TotalMilliseconds; }
 
-    Danger Prove(Pattern p, CancellationToken stop, string sample)
+    async Task<Danger> Prove(Pattern p, CancellationToken stop, string sample)
     {
-        var real = new Regex(p.Text, p.Opt, TimeSpan.FromSeconds(1.5)); Time(real, Attack(3), out _, out _); int n = Exponential ? 8 : Math.Max(1, 1000 / Pump.Length); double ms = 0; bool ran = true;
+        var real = new Regex(p.Text, p.Opt, TimeSpan.FromSeconds(Limit)); Time(real, Attack(3), out _, out _); int n = Exponential ? 8 : Math.Max(1, 1000 / Pump.Length); double ms = 0; bool ran = true;
         while (!stop.IsCancellationRequested)
         {
-            string t = Attack(n); if (t.Length > 70_000) break; ms = Time(real, t, out ran, out bool hit); if (hit) return null; if (ms < 120) ms = Math.Min(ms, Time(real, t, out _, out _)); Times.Add((n, t.Length, ms)); if (!ran || ms > 350) break; n = Exponential ? n + (n < 60 ? 1 : n) : n * 2;
+            await Term.Breathe(); string t = Attack(n); if (t.Length > 70_000) break; ms = Time(real, t, out ran, out bool hit); if (hit) return null; if (ms < 120) ms = Math.Min(ms, Time(real, t, out _, out _)); Times.Add((n, t.Length, ms)); if (!ran || ms > Slow) break; n = Exponential ? n + (n < 60 ? 1 : n) : n * 2;
         }
         TimedOut = !ran; Defused = ms < (Exponential ? 60 : 100); if (Defused || stop.IsCancellationRequested) return this;
         // Ways out, each one timed on the same text, and compared with the original on everything small enough to compare.
@@ -945,7 +956,7 @@ sealed class Danger
         var known = new List<(string t, Match m)>(); foreach (string t in tests.Distinct()) try { known.Add((t, real.Match(t))); } catch (RegexMatchTimeoutException) { }
         bool Good(string q, RegexOptions o)
         {
-            try { var x = new Regex(q, o, TimeSpan.FromSeconds(1.5)); Time(x, Attack(3), out _, out _); if (Time(x, bad, out bool ok, out _) > 25 || !ok) return false; foreach (var (t, a) in known) { var b = x.Match(t); if (a.Success != b.Success || a.Index != b.Index || a.Length != b.Length) return false; } return true; }
+            try { var x = new Regex(q, o, TimeSpan.FromSeconds(Limit)); Time(x, Attack(3), out _, out _); if (Time(x, bad, out bool ok, out _) > 25 || !ok) return false; foreach (var (t, a) in known) { var b = x.Match(t); if (a.Success != b.Success || a.Index != b.Index || a.Length != b.Length) return false; } return true; }
             catch (Exception e) when (e is ArgumentException or NotSupportedException or RegexMatchTimeoutException or IndexOutOfRangeException) { return false; }
         }
         for (var l = Loop; l != null && Safer == null; l = l.Up) if (l.K == Kind.Loop && !l.Lazy) { string q = p.Text[..l.From] + "(?>" + p.Text[l.From..l.To] + ")" + p.Text[l.To..]; if (Good(q, p.Opt)) Safer = q; }
@@ -958,14 +969,14 @@ sealed class Danger
         var l = new List<string>(); string loop = p.Text[Loop.From..Loop.To]; if (loop.Length > 40) loop = loop[..39] + "…"; loop = Words.Vis(loop); if (Times.Count == 0) return l;
         if (Defused) { if (Exponential) l.Add($"As written, {loop} could blow up, but .NET's optimiser defuses it: {Times[^1].len:n0} characters took {Ms(Times[^1].ms)}. A small change to the pattern could bring it back."); return l; }
         if (Mild) { var y = Times.First(t => t.ms > 100); l.Add($"Only a worry on very long text: {y.len:n0} characters of {Example()} took {Ms(y.ms)}, and twice as many take about 4 times as long."); return l; }
-        var z = Times[^1]; string took = TimedOut ? "was still running after 1.5 seconds" : "took " + Ms(z.ms);
+        var z = Times[^1]; string took = TimedOut ? $"was still running after {Limit} seconds" : "took " + Ms(z.ms);
         if (Exponential)
         {
             var past = Times.Where(t => t.ms > 2).TakeLast(8).ToList(); double each = 0;
             if (past.Count >= 3) { double mx = past.Average(t => t.n), my = past.Average(t => Math.Log(t.ms)); each = Math.Exp(past.Sum(t => (t.n - mx) * (Math.Log(t.ms) - my)) / past.Sum(t => (t.n - mx) * (t.n - mx))); }
-            l.Add($"This pattern can blow up, at {loop}. On {Example()}, Regex.IsMatch {took} at only {z.len} characters."); if (each > 1.15) { double secs = z.ms / 1000 * Math.Pow(each, 20); l.Add($"Each extra {Words.Quote(Pump)} makes it about {each:0.0} times slower, so 20 more would take {Long(secs)}."); }
+            l.Add($"This pattern can blow up, at {loop}. On {Example()}, Regex.IsMatch{Here} {took} at only {z.len} characters."); if (each > 1.15) { double secs = z.ms / 1000 * Math.Pow(each, 20); l.Add($"Each extra {Words.Quote(Pump)} makes it about {each:0.0} times slower, so 20 more would take {Long(secs)}."); }
         }
-        else l.Add($"This pattern gets slow on long text, at {loop}. On {Example()}, Regex.IsMatch {took} at {z.len:n0} characters. Twice the text takes about {Math.Pow(2, Degree):0} times as long.");
+        else l.Add($"This pattern gets slow on long text, at {loop}. On {Example()}, Regex.IsMatch{Here} {took} at {z.len:n0} characters. Twice the text takes about {Math.Pow(2, Degree):0} times as long.");
         var outs = new List<string>(); if (Safer != null) outs.Add(Words.Vis(Safer)); if (NonBacktracking) outs.Add("RegexOptions.NonBacktracking");
         l.Add(outs.Count > 0 ? $"{(outs.Count == 2 ? "Either of these stays" : "This stays")} fast on that text, and gave the same matches on every sample I tried: {string.Join("  or  ", outs)}" : "Give the Regex a matchTimeout if the text comes from anyone else."); return l;
     }
@@ -1106,10 +1117,36 @@ record struct Key(K Kind, char C = '\0', int X = 0, int Y = 0, string S = null);
 
 static class Term
 {
+    static readonly List<byte> buf = new(); static long lastByte; static readonly Queue<Key> keys = new();
+
+#if BROWSER     // terminal/Web.cs stands in for the terminal. One thread does everything there, so waiting has to let go of it.
+    public static int Width => Web.Width; public static int Height => Web.Height; public static bool Pads => Web.Pads;
+    public const bool Piped = false, Plain = false;
+    public static string Pipe() => "";
+    public static bool Enter() { Web.Typed = b => { buf.AddRange(b); lastByte = Stopwatch.GetTimestamp(); }; Write("\x1b[?1002h\x1b[?2004h\x1b[2J"); return true; }
+    public static void Leave() { }
+    public static void Write(string s) => Web.Write(s);
+    public static async Task Rest(int ms) => await Task.Delay(ms);
+    public static Task Stirred(int ms) => Web.Wait(ms);
+    public static void Stir() => Web.Stir();
+    static long breath;
+    public static async ValueTask Breathe() { if (Stopwatch.GetElapsedTime(breath).TotalMilliseconds < 12) return; await Task.Delay(1); breath = Stopwatch.GetTimestamp(); }
+    public static void Scene(string name) => Web.Scene(name);
+#else
     [DllImport("libc", SetLastError = true)] static extern int open(string p, int flags); [DllImport("libc")] static extern int tcgetattr(int fd, byte[] t); [DllImport("libc")] static extern int tcsetattr(int fd, int act, byte[] t); [DllImport("libc")] static extern void cfmakeraw(byte[] t); [DllImport("libc")] static extern nint read(int fd, byte[] buf, nint n);
     [DllImport("libc")] static extern int isatty(int fd); [DllImport("libc")] static extern int dup2(int from, int to);
-    static readonly byte[] saved = new byte[512]; static bool raw; static readonly Stream stdout = Console.OpenStandardOutput(); static readonly List<byte> buf = new(); static long lastByte; static readonly Queue<Key> keys = new();
-    public static readonly AutoResetEvent Stir = new(false);
+    static readonly byte[] saved = new byte[512]; static bool raw; static readonly Stream stdout = Console.OpenStandardOutput();
+    static readonly AutoResetEvent stir = new(false);
+    public static int Width => Console.WindowWidth; public static int Height => Console.WindowHeight; public static bool Pads => false;
+    public static bool Plain => Console.IsOutputRedirected;
+    public static Task Rest(int ms) { Thread.Sleep(ms); return Task.CompletedTask; }
+    /// Waits for a key, or for one of the jobs in the background to finish.
+    public static Task Stirred(int ms) { stir.WaitOne(ms); return Task.CompletedTask; }
+    public static void Stir() => stir.Set();
+    /// Long jobs call this now and then, so that the browser version can see to its keys. A terminal has other threads for that.
+    public static ValueTask Breathe() => default;
+    /// Tells the browser version which buttons would be useful.
+    public static void Scene(string name) { }
 
     public static readonly bool Piped = isatty(0) == 0;
     /// Reads the pipe by hand: .NET must not look at stdin before the keyboard has taken its place, or it stops noticing when the window changes size.
@@ -1119,10 +1156,11 @@ static class Term
         if (Piped) { int k = open("/dev/tty", 0); if (k < 0 || dup2(k, 0) < 0) return false; }
         _ = Console.WindowWidth; if (tcgetattr(0, saved) != 0) return false; var t = (byte[])saved.Clone(); cfmakeraw(t); tcsetattr(0, 0, t); raw = true;
         Write("\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1002h\x1b[?1006h\x1b[?2004h\x1b]0;backtrack\x07\x1b[2J");
-        new Thread(() => { var b = new byte[4096]; while (true) { nint n = read(0, b, b.Length); if (n <= 0) { Thread.Sleep(50); continue; } lock (buf) { for (int i = 0; i < n; i++) buf.Add(b[i]); lastByte = Stopwatch.GetTimestamp(); } Stir.Set(); } }, 256 * 1024) { IsBackground = true }.Start(); return true;
+        new Thread(() => { var b = new byte[4096]; while (true) { nint n = read(0, b, b.Length); if (n <= 0) { Thread.Sleep(50); continue; } lock (buf) { for (int i = 0; i < n; i++) buf.Add(b[i]); lastByte = Stopwatch.GetTimestamp(); } stir.Set(); } }, 256 * 1024) { IsBackground = true }.Start(); return true;
     }
     public static void Leave() { if (!raw) return; raw = false; Write("\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l\x1b]0;\x07"); tcsetattr(0, 0, saved); }
     public static void Write(string s) { try { stdout.Write(Encoding.UTF8.GetBytes(s)); stdout.Flush(); } catch (IOException) { } }
+#endif
 
     static readonly byte[] pasteEnd = "\x1b[201~"u8.ToArray();
     public static bool Next(out Key k)
@@ -1262,7 +1300,7 @@ static class App
     static readonly System.Collections.Concurrent.ConcurrentQueue<Action> done = new(); static CancellationTokenSource work = new(), hunt = new(); static readonly Stack<(string, string, RegexOptions)> past = new(); static readonly List<string> samples = new(); static int sample; static List<bool?> marks = new();
     static int cur; static bool playing, quit, help; static int helpTop; static int speed = 1; static double held; static List<(int x, int y)> path = new(); static double along; static double camX, camY; static bool jump = true; static Screen sc; static bool changed = true; static bool lines;
 
-    public static int Start(string[] a)
+    public static async Task<int> Start(string[] a)
     {
         bool why = false, literal = false; string file = null; var words = new List<string>(); string term = Environment.GetEnvironmentVariable("TERM_PROGRAM") ?? "", ct = Environment.GetEnvironmentVariable("COLORTERM") ?? "";
         bool colour = ct.Contains("truecolor") || ct.Contains("24bit") || term is "iTerm.app" or "ghostty" or "WezTerm" or "vscode" || (Environment.GetEnvironmentVariable("TERM") ?? "").Contains("kitty"); bool named = false;
@@ -1285,9 +1323,9 @@ static class App
         string text = words.Count > 1 ? words[1] : null; if (file != null) try { text = Trim(File.ReadAllText(file)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"I can't read {file}: {e.Message}"); return 2; }
         if (text == null && Term.Piped) text = Trim(Term.Pipe());
         samples.AddRange(lines ? (text ?? "").Split('\n').Select(l => l) : [text ?? ""]);
-        if (why || Console.IsOutputRedirected) { if (!named) { Console.Error.WriteLine("What pattern? Try: --why 'pattern' 'text'"); return 2; } Console.OutputEncoding = new UTF8Encoding(false); return Report(); }
+        if (why || Term.Plain) { if (!named) { Console.Error.WriteLine("What pattern? Try: --why 'pattern' 'text'"); return 2; } Console.OutputEncoding = new UTF8Encoding(false); return await Report(); }
         if (!named && text == null) { pat.Set(@"^(\d{4})-(0[1-9]|1[0-2])-\d+$"); samples[0] = "2026-13-25"; }
-        txt.Set(samples[0]); focus = named && text != null ? 2 : named ? 1 : 0; return Ride(colour);
+        txt.Set(samples[0]); focus = named && text != null ? 2 : named ? 1 : 0; return await Ride(colour);
     }
     static string Trim(string s) => s.EndsWith("\r\n") && s.IndexOf('\n') == s.Length - 1 ? s[..^2] : s.EndsWith('\n') ? s[..^1] : s;
     /// Takes a pattern pasted straight out of C#, quotes and all.
@@ -1306,21 +1344,21 @@ static class App
 
     // ── without the railway ──
 
-    static int Report()
+    static async Task<int> Report()
     {
         Pattern p; try { p = new Pattern(pat.S, opt); } catch (RegexParseException e) { Console.WriteLine($"The pattern is broken. {Broken(e)}"); return 2; } catch (ArgumentException) when (Refused()) { Console.WriteLine(Clash); return 2; } catch (Exception e) { Console.WriteLine(Tripped(e)); return 2; }
-        int width = 100; try { if (!Console.IsOutputRedirected) width = Math.Clamp(Console.WindowWidth, 40, 110); } catch (IOException) { }
+        int width = 100; try { if (!Term.Plain) width = Math.Clamp(Term.Width, 40, 110); } catch (IOException) { }
         void Out(string s, string first, string rest) { bool one = true; foreach (string l in Wrap(s, width - rest.Length)) { Console.WriteLine((one ? first : rest) + l); one = false; } }
         int hits = 0, n = 0;
         foreach (string t in samples)
         {
             n++; int at = p.Real.RightToLeft ? t.Length : 0; var r = new Engine(p.Prog, t).Go(at, 200_000, 1_000_000); var v = Verdict.Of(p, t, at, r); bool ok = v.Match; try { ok = p.Real.IsMatch(t); } catch (RegexMatchTimeoutException) { } if (ok) hits++;
             if (lines) { Out(v.Match ? v.Head : v.Lines.FirstOrDefault() ?? v.Head, $"{(ok ? "✓" : "✗")} {n,3}  ", "       "); if (v.Differs != null) Out(v.Differs, "       ! ", "         "); continue; }
-            v.Suggest(p, t, default); Console.WriteLine(v.Head); foreach (string l in v.Lines) Out(l, "  ", "  "); if (v.Differs != null) { Console.WriteLine(); Out(v.Differs, "! ", "  "); }
+            await v.Suggest(p, t, default); Console.WriteLine(v.Head); foreach (string l in v.Lines) Out(l, "  ", "  "); if (v.Differs != null) { Console.WriteLine(); Out(v.Differs, "! ", "  "); }
             if (v.Fixes.Count > 0) { Console.WriteLine(v.Match ? "\nWorth knowing:" : "\nIt would match if you change one thing. Each of these was tried on the real Regex:"); foreach (var f in v.Fixes) { Out(f.Say, "  • ", "    "); if (f.Pattern != null) Console.WriteLine("      " + Words.Vis(f.Pattern)); } }
         }
         if (lines) Console.WriteLine($"\n{hits} of {n} matched.");
-        if (Danger.Find(p, default, samples[0]) is { } d && d.Say(p) is { Count: > 0 } say) { Console.WriteLine(); for (int i = 0; i < say.Count; i++) Out(say[i], i == 0 && !d.Mild && !d.Defused ? "! " : "  ", "  "); }
+        if (await Danger.Find(p, default, samples[0]) is { } d && d.Say(p) is { Count: > 0 } say) { Console.WriteLine(); for (int i = 0; i < say.Count; i++) Out(say[i], i == 0 && !d.Mild && !d.Defused ? "! " : "  ", "  "); }
         return lines ? hits > 0 ? 0 : 1 : hits > 0 ? 0 : 1;
     }
 
@@ -1332,6 +1370,8 @@ static class App
     // ── keeping up with the typing ──
 
     static void Remember() { past.Push((pat.S, txt.S, opt)); }
+    /// A moment to see whether more typing is coming. False if it did.
+    static async Task<bool> Quiet(int ms, CancellationToken stop) { try { await Task.Delay(ms, stop); return true; } catch (OperationCanceledException) { return false; } }
     static void Changed(bool patternToo = true)
     {
         work.Cancel(); work = new(); var stop = work.Token; playing = false; changed = true; if (samples.Count > 0) samples[sample] = txt.S;
@@ -1341,7 +1381,7 @@ static class App
             catch (RegexParseException e) { error = Broken(e); errorAt = e.Offset; } catch (ArgumentException) when (Refused()) { error = Clash; }
             catch (Exception e) { error = Tripped(e); }
             marks = null; string key = pat.S + "\0" + (int)opt; if (error == null && key != dangerFor)
-            { hunt.Cancel(); hunt = new(); var h = hunt.Token; danger = null; checking = true; dangerFor = key; var p = pattern; string s = txt.S; Task.Run(() => { if (h.WaitHandle.WaitOne(350)) return; Danger d = null; try { d = Danger.Find(p, h, s.Length < 2000 ? s : ""); } catch (Exception) { } if (!h.IsCancellationRequested) Post(() => { if (dangerFor == key) { danger = d; checking = false; } }); }); }
+            { hunt.Cancel(); hunt = new(); var h = hunt.Token; danger = null; checking = true; dangerFor = key; var p = pattern; string s = txt.S; Task.Run(async () => { if (!await Quiet(350, h)) return; Danger d = null; try { d = await Danger.Find(p, h, s.Length < 2000 ? s : ""); } catch (Exception) { } if (!h.IsCancellationRequested) Post(() => { if (dangerFor == key) { danger = d; checking = false; } }); }); }
         }
         if (error != null) { run = null; verdict = null; return; }
         from = pattern.Real.RightToLeft ? txt.S.Length : 0; Search();
@@ -1353,13 +1393,13 @@ static class App
     }
     const string Clash = "Those options can't be used together. ECMAScript only goes with ignore case, multiline and culture invariant.";
     static bool Refused() { try { _ = new Regex(pat.S, opt); return false; } catch (ArgumentException) { return true; } }
-    static void Post(Action a) { done.Enqueue(a); Term.Stir.Set(); }
+    static void Post(Action a) { done.Enqueue(a); Term.Stir(); }
     static void Search()
     {
         var stop = work.Token; var p = pattern; string t = txt.S; int f = from; var r = new Engine(p.Prog, t).Go(f, 200_000, 20_000);
-        if (!r.Tired) { Verdict v = Verdict.Of(p, t, f, r); Take(r, v); Task.Run(() => { if (stop.WaitHandle.WaitOne(120)) return; var w = Verdict.Of(p, t, f, r); w.Suggest(p, t, stop); if (!stop.IsCancellationRequested) Post(() => { if (!stop.IsCancellationRequested) verdict = w; }); }); }
-        else { Take(r, null); Task.Run(() => { if (stop.WaitHandle.WaitOne(100)) return; var r2 = new Engine(p.Prog, t).Go(f, 200_000, 1_000_000, stop); if (stop.IsCancellationRequested) return; var w = Verdict.Of(p, t, f, r2); Post(() => { if (!stop.IsCancellationRequested) Take(r2, w); }); w = Verdict.Of(p, t, f, r2); w.Suggest(p, t, stop); if (!stop.IsCancellationRequested) Post(() => { if (!stop.IsCancellationRequested) verdict = w; }); }); }
-        if (marks == null && samples.Count > 1) { marks = [.. new bool?[samples.Count]]; var m = marks; var all = samples.ToArray(); Task.Run(() => { for (int i = 0; i < Math.Min(all.Length, 400); i++) { try { m[i] = p.Real.IsMatch(all[i]); } catch (RegexMatchTimeoutException) { } } Post(() => { }); }); }
+        if (!r.Tired) { Verdict v = Verdict.Of(p, t, f, r); Take(r, v); Task.Run(async () => { if (!await Quiet(120, stop)) return; var w = Verdict.Of(p, t, f, r); await w.Suggest(p, t, stop); if (!stop.IsCancellationRequested) Post(() => { if (!stop.IsCancellationRequested) verdict = w; }); }); }
+        else { Take(r, null); Task.Run(async () => { if (!await Quiet(100, stop)) return; var r2 = new Engine(p.Prog, t).Go(f, 200_000, 1_000_000, stop); if (stop.IsCancellationRequested) return; var w = Verdict.Of(p, t, f, r2); Post(() => { if (!stop.IsCancellationRequested) Take(r2, w); }); w = Verdict.Of(p, t, f, r2); await w.Suggest(p, t, stop); if (!stop.IsCancellationRequested) Post(() => { if (!stop.IsCancellationRequested) verdict = w; }); }); }
+        if (marks == null && samples.Count > 1) { marks = [.. new bool?[samples.Count]]; var m = marks; var all = samples.ToArray(); Task.Run(async () => { for (int i = 0; i < Math.Min(all.Length, 400); i++) { await Term.Breathe(); try { m[i] = p.Real.IsMatch(all[i]); } catch (RegexMatchTimeoutException) { } } Post(() => { }); }); }
         else if (marks != null && sample < marks.Count) try { marks[sample] = p.Real.IsMatch(t); } catch (RegexMatchTimeoutException) { marks[sample] = null; }
     }
     static void Take(Run r, Verdict v) { run = r; verdict = v; Go(v == null ? 0 : v.Match && r.Match ? r.Log.Count - 1 : v.Closest >= 0 ? v.Closest : r.Log.Count - 1); journeyFor = null; }
@@ -1374,7 +1414,15 @@ static class App
 
     static void Press(Key k)
     {
-        changed = true; if (k.Kind == K.Quit) { quit = true; return; } if (help) { if (k.Kind is K.Down or K.PageDown or K.WheelDown) helpTop = Math.Min(helpTop + (k.Kind == K.PageDown ? 10 : 1), Math.Max(0, Help.Split('\n').Length - sc.H)); else if (k.Kind is K.Up or K.PageUp or K.WheelUp) helpTop = Math.Max(0, helpTop - (k.Kind == K.PageUp ? 10 : 1)); else { help = false; helpTop = 0; } return; }
+        changed = true; if (k.Kind == K.Quit)
+        {
+#if BROWSER     // there, ctrl-c is for copying
+            string code = ToCode(pat.S, opt); Web.Copy(code); copied = "Copied: " + code; return;
+#else
+            quit = true; return;
+#endif
+        }
+        copied = null; if (help) { if (k.Kind is K.Down or K.PageDown or K.WheelDown) helpTop = Math.Min(helpTop + (k.Kind == K.PageDown ? 10 : 1), Math.Max(0, Help.Split('\n').Length - sc.H)); else if (k.Kind is K.Up or K.PageUp or K.WheelUp) helpTop = Math.Max(0, helpTop - (k.Kind == K.PageUp ? 10 : 1)); else { help = false; helpTop = 0; } return; }
         switch (k.Kind)
         {
             case K.Tab: focus = (focus + 1) % 3; return; case K.BackTab: focus = (focus + 2) % 3; return; case K.Undo: Undo(); return; case K.Blow: Blow(); return; case K.PageUp: Sample(-1); return; case K.PageDown: Sample(1); return;
@@ -1404,7 +1452,7 @@ static class App
                 break;
         }
     }
-    static readonly Stack<int> starts = new();
+    static readonly Stack<int> starts = new(); static string copied;
     static readonly List<(int x0, int y0, int x1, int y1, Action<int, int> hit)> zones = new();
     static void Mouse(Key k) { for (int i = zones.Count - 1; i >= 0; i--) { var z = zones[i]; if (k.X >= z.x0 && k.X <= z.x1 && k.Y >= z.y0 && k.Y <= z.y1) { z.hit(k.X - z.x0, k.Y - z.y0); return; } } }
 
@@ -1413,9 +1461,12 @@ static class App
     static double Beat => .42 / Math.Pow(2, speed - 1);
     static void Advance() { if (run == null || cur >= run.Log.Count - 1) { playing = false; return; } var a = track.Stop(run.Log[cur]); cur++; var s = run.Log[cur]; if (s.D is Did.Depart or Did.NoMore) path = [track.Start]; else path = track.Path(a, track.Stop(s), s.D == Did.Reverse); along = 0; held = 0; }
 
-    static int Ride(bool colour)
+    static async Task<int> Ride(bool colour)
     {
-        sc = new Screen(colour); using var s1 = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; quit = true; }); using var s2 = PosixSignalRegistration.Create(PosixSignal.SIGHUP, c => { c.Cancel = true; quit = true; });
+        sc = new Screen(colour);
+#if !BROWSER
+        using var s1 = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; quit = true; }); using var s2 = PosixSignalRegistration.Create(PosixSignal.SIGHUP, c => { c.Cancel = true; quit = true; });
+#endif
         if (!Term.Enter()) { Console.Error.WriteLine("backtrack needs a terminal to draw in. For a plain answer, use --why."); return 2; }
         try
         {
@@ -1424,14 +1475,15 @@ static class App
             {
                 double now = clock.Elapsed.TotalSeconds, dt = Math.Min(.2, now - was); was = now;
                 while (Term.Next(out var k)) Press(k); while (done.TryDequeue(out var a)) { a(); changed = true; }
-                if (now - sized > .15) { sized = now; int w = Math.Clamp(Console.WindowWidth, 1, 400), h = Math.Clamp(Console.WindowHeight, 1, 150); if (w != sc.W || h != sc.H) { sc.Size(w, h); Term.Write("\x1b[0m\x1b[2J"); jump = changed = true; fits = w >= 60 && h >= 20; if (!fits) Term.Write($"\x1b[1;1HThe railway needs 60 x 20.\x1b[2;1HThis is {w} x {h}."); } }
-                bool moving = Tick(dt); if (fits && (moving || changed)) { changed = false; bool still = !Draw(); if (!still) changed = true; }
-                double left = 1 / 30.0 - (clock.Elapsed.TotalSeconds - was); if (moving || changed) { if (left > .001) Thread.Sleep((int)(left * 1000)); } else Term.Stir.WaitOne(120);
+                if (now - sized > .15) { sized = now; int w = Math.Clamp(Term.Width, 1, 400), h = Math.Clamp(Term.Height, 1, 150); if (w != sc.W || h != sc.H) { sc.Size(w, h); Term.Write("\x1b[0m\x1b[2J"); jump = changed = true; fits = w >= 44 && h >= 20; if (!fits) Term.Write($"\x1b[1;1HThe railway needs 44 x 20.\x1b[2;1HThis is {w} x {h}."); } }
+                bool moving = Tick(dt); if (fits && (moving || changed)) { changed = false; bool still = !Draw(); if (!still) changed = true; Term.Scene(Buttons()); }
+                double left = 1 / 30.0 - (clock.Elapsed.TotalSeconds - was); if (moving || changed) { await Term.Rest(Math.Max(1, (int)(left * 1000))); } else await Term.Stirred(120);
             }
         }
         finally { Term.Leave(); work.Cancel(); hunt.Cancel(); }
         Console.WriteLine(ToCode(pat.S, opt)); return 0;
     }
+    static string Buttons() => help ? "help" : focus < 2 ? focus == 0 ? "pattern" : "text" : string.Join(' ', "train", playing ? "going" : "still", verdict?.Fixes.Count ?? 0, danger is { Defused: false, Mild: false } ? "blows" : "safe", run is { Match: true } || starts.Count > 0 ? "found" : "none");
     static bool Tick(double dt)
     {
         if (run == null) return false; if (along < 1) { along += dt / Math.Max(.02, Beat * .6); if (along < 1) return true; along = 1; changed = true; } if (!playing) return false;
@@ -1500,7 +1552,7 @@ static class App
         else if (error != null) { sc.Text(2, y, "The train can't run until the pattern is whole.", Dim, Panel); }
         y += now; DrawJourney(y, journey, live); y += journey;
         for (int i = 0; i < words && i < said.Count; i++) { var (t, c, fix) = said[i]; if (i == words - 1 && said.Count > words) t = t.Length > W - 14 ? t[..(W - 14)] + "… (taller)" : t + " …"; sc.Text(1, y + i, t, c, -1, i == 0); if (fix >= 0) { int q = fix; zones.Add((0, y + i, W - 1, y + i, (_, _) => Apply(q))); } }
-        string keys = focus < 2 ? "tab next   enter run it   ctrl-j line break   ctrl-z undo   ctrl-c leave" : (playing ? "space stop" : "space go") + "   ← → step   ↑ ↓ reversals   - + speed" + (verdict is { Fixes.Count: > 0 } ? (verdict.Fixes.Count == 1 ? "   1 try it" : "   1-" + verdict.Fixes.Count + " try one") : "") + (danger is { Defused: false, Mild: false } ? "   b blow it up" : "") + "   tab edit   ? help   q leave"; sc.Fill(0, foot, W, Panel); sc.Text(1, foot, keys, Dim, Panel, false, W - 2);
+        string keys = focus < 2 ? "tab next   enter run it   ctrl-j line break   ctrl-z undo   ctrl-c leave" : (playing ? "space stop" : "space go") + "   ← → step   ↑ ↓ reversals   - + speed" + (verdict is { Fixes.Count: > 0 } ? (verdict.Fixes.Count == 1 ? "   1 try it" : "   1-" + verdict.Fixes.Count + " try one") : "") + (danger is { Defused: false, Mild: false } ? "   b blow it up" : "") + "   tab edit   ? help   q leave"; if (Term.Pads) keys = focus < 2 ? "Run it to watch the train." : "Tap a suggestion, a letter or the journey."; if (copied != null) keys = copied; sc.Fill(0, foot, W, Panel); sc.Text(1, foot, keys, Dim, Panel, false, W - 2);
         sc.Show(); return !moving;
     }
     static string Status(in Step s) { int d = s.Forks?.Depth ?? 0; return $"Step {cur + 1:n0} of {run.Steps:n0}. {(d == 0 ? "No junctions to go back to." : $"{Words.Count(d, "junction")} to go back to.")}" + (playing ? $" Speed {(speed == 0 ? "½" : (1 << (speed - 1)).ToString())}." : ""); }

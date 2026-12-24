@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Light Fingers</title>
+<meta name="description" content="One thief, one night, a different museum every time. Nothing moves until you do.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%230b0f1a' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23ffc94d' d='M8 2l5 5-5 7-5-7z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../terminal/terminal.css">
+</head>
+<body>
+<script type="module">
+import { open, cross, K } from '../terminal/terminal.js';
+
+const walk = wait => cross({ t: wait, k: ' ' }, true), steer = cross({ t: 'OK', k: K.enter });
+const pads = {
+  title: [steer, [{ t: 'Go in', k: K.enter, main: true }], [{ t: 'Others', k: 'n' }, { t: 'Name one', k: 't', type: true }], [{ t: 'How it works', k: '?' }]],
+  typing: [[{ t: 'Go in', k: K.enter, main: true }, { t: 'Never mind', k: K.esc }]],
+  any: [[{ t: 'Go on', k: ' ', main: true }]],
+  aim: [steer, [{ t: 'Throw it here', k: K.enter, main: true }], [{ t: 'Never mind', k: K.esc }]],
+  look: [steer, [{ t: 'Next thing', k: K.tab }], [{ t: 'Done', k: K.esc, main: true }]],
+  yes: [[{ t: 'Yes', k: 'y', main: true }, { t: 'No', k: 'n' }]],
+  paper: [[{ t: 'Same again', k: 'r' }, { t: 'Another museum', k: 'n', main: true }], [{ t: 'Watch yours', k: 'v' }, { t: 'Watch it done properly', k: 'w' }], [{ t: 'Home', k: K.enter }]],
+  replay: [[{ t: 'Slower', k: K.left }, { t: 'Pause', k: ' ' }, { t: 'Faster', k: K.right }, { t: 'Leave', k: 'q' }]],
+  replayed: [[{ t: 'Again', k: 'r' }, { t: 'Leave', k: 'q', main: true }]],
+};
+const night = glass => [walk('wait'),
+  [{ t: 'Smash', k: 's' }, { t: 'Coin', k: 'c' }, { t: 'Smoke', k: 'b' }], [{ t: 'Drop', k: 'd' }, { t: 'Look', k: 'x' }, { t: 'Until', k: 'z', label: 'Wait until something changes' }],
+  [glass ? { t: 'Glass', k: 'u', main: true } : { t: 'Keys', k: '?' }, { t: 'List', k: K.tab }, { t: 'Quit', k: K.esc }]];
+
+open({
+  id: 'light-fingers', title: 'Light Fingers', wait: 'Casing the building…', grid: { min: [40, 24], most: [112, 30], cell: 9 },
+  args: q => q.get('museum') ? [q.get('museum'), q.get('size') || '1'] : [],
+  types: s => s === 'typing',
+  pad: s => s.startsWith('night') ? night(s.includes('glass')) : s.startsWith('which') ? [[...Array(+s.slice(6)).keys()].map(i => ({ t: String(i + 1), k: String(i + 1) })), [{ t: 'Never mind', k: K.esc }]] : pads[s],
+  bye: () => 'The lights go out, one floor at a time.',
+});
+</script>
+</body>
+</html>

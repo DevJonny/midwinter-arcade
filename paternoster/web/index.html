@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Paternoster</title>
+<meta name="description" content="Write the program that runs the lift in a hotel that is not quite right.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0c18">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%232a2234' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23e3b35a' d='M4 2h8v12H4z'/%3E%3Cpath fill='%237a5a28' d='M7.5 2h1v12h-1z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../terminal/terminal.css">
+<style>:root{--back:#0d0c18;--key:#262235;--ink:#ede3cc;--lamp:#e3b35a}</style>
+</head>
+<body>
+<script type="module">
+import { open, K } from '../terminal/terminal.js';
+
+const c = K.ctrl, edit = { t: 'Edit', k: K.esc };
+// A word button types a gap if one is needed, and then the word.
+const word = w => ({ t: w, k: (/\d/.test(w) ? '\x1d' : '\x1c') + w });
+const running = {
+  playing: [{ t: 'Pause', k: ' ', main: true }], paused: [{ t: 'Play', k: ' ', main: true }], stuck: [{ t: 'Watch again', k: ' ', main: true }],
+};
+const over = {
+  brief: [[{ t: 'Begin', k: K.enter, main: true }]],
+  hint: [[{ t: 'Plainer, please', k: 'm' }, { t: 'Thank him', k: K.esc, main: true }]], hint2: [[{ t: 'Thank him', k: K.esc, main: true }]],
+  words: [[{ t: '▲', label: 'Up', k: K.up }, { t: '▼', label: 'Down', k: K.down }, { t: 'Close', k: K.esc, main: true }]],
+  done: [[{ t: 'Next shift', k: K.enter, main: true }], [{ t: 'Improve this one', k: 'e' }, { t: 'Ledger', k: 'l' }]],
+};
+const pads = {
+  title: () => [[{ t: '▲', label: 'Up', k: K.up }, { t: '▼', label: 'Down', k: K.down }, { t: 'Take the shift', k: K.enter, main: true, w: 3 }]],
+  over: which => over[which],
+  running: how => [[...running[how], edit, { t: 'Skip to the end', k: 'f', w: 1.4 }], [{ t: '◄ step', k: K.left, again: true }, { t: 'step ►', k: K.right, again: true }, { t: 'Slower', k: '-' }, { t: 'Faster', k: '+' }, { t: 'Night', label: 'Next night', k: 'n' }]],
+  editing: words => [{ wrap: words.split(' ').filter(Boolean).map(word) },
+    [{ t: '◄', label: 'Left', k: K.left }, { t: '▲', label: 'Up', k: K.up }, { t: '▼', label: 'Down', k: K.down }, { t: '►', label: 'Right', k: K.right }, { t: '⌫', label: 'Delete a word', k: '\x1b\x7f' }, { t: 'New line', k: K.enter, w: 1.8 }],
+    [{ t: 'Run', k: c('r'), main: true }, { t: 'Undo', k: c('z') }, { t: 'Words', k: c('w') }, { t: 'Note', k: c('n') }, { t: 'Hint', k: c('g') }, { t: 'Leave', k: K.esc }]],
+};
+open({
+  id: 'paternoster', title: 'Paternoster', wait: 'Sending the lift down for you…', grid: { min: [44, 24], most: [142, 38], cell: 9 }, touch: 'wheel', copies: true,
+  args: q => q.get('level') ? [q.get('level')] : [],
+  pad: (scene, more) => pads[scene]?.(more), types: s => s === 'editing',
+  bye: () => 'You may leave whenever you like. The lift will be here.',
+});
+</script>
+</body>
+</html>

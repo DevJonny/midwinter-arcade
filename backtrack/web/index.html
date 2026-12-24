@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Backtrack</title>
+<meta name="description" content="Your .NET regular expression as a railway, and the matcher as a train.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1c17">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%235c1f2a' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23f0c060' d='M4 3l9 5-9 5z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../terminal/terminal.css">
+</head>
+<body>
+<script type="module">
+import { open, K } from '../terminal/terminal.js';
+
+// The signs a regular expression needs are the ones a phone's keyboard hides.
+const signs = { wrap: ['^', '$', '\\', 'd', 'w', 's', 'b', '.', '*', '+', '?', '|', '(', ')', '[', ']', '{', '}', '-', ','].map(s => ({ t: s, k: s })) };
+const pattern = { t: 'Pattern', k: '\t', type: true }, text = { t: 'Text', k: '\t\t', type: true }, undo = { t: 'Undo', k: K.ctrl('z') };
+const run = { t: 'Run it', k: K.enter, main: true, w: 1.8 }, arrows = [{ t: 'abc', label: 'Keyboard', k: '', type: true }, { t: '◄', label: 'Left', k: K.left }, { t: '►', label: 'Right', k: K.right }, { t: '⌫', label: 'Delete', k: '\x7f' }];
+const train = (going, fixes, blows, found) => [
+  [pattern, text, undo, { t: 'Copy C#', k: K.ctrl('c') }],
+  [{ t: '◄', label: 'Step back', k: K.left, again: true }, { t: going ? 'Stop' : 'Go', k: ' ', main: true, w: 1.6 }, { t: '►', label: 'Step on', k: K.right, again: true }, { t: '−', label: 'Slower', k: '-' }, { t: '+', label: 'Faster', k: '+' }],
+  [{ t: '▲', label: 'Last time it went back', k: K.up }, { t: '▼', label: 'Next time it went back', k: K.down }, { t: 'Closest', k: 'f', w: 1.6 }, ...found ? [{ t: 'Next match', k: ']', w: 2 }] : [], ...blows ? [{ t: 'Blow it up', k: 'b', w: 2 }] : []],
+  ...fixes ? [Array.from({ length: fixes }, (_, i) => ({ t: `Try ${i + 1}`, k: `${i + 1}` }))] : []];
+
+open({
+  id: 'backtrack', title: 'Backtrack', wait: 'Laying the track…', grid: { min: [48, 22], most: [170, 50], cell: 8 }, copies: true,
+  args: q => q.has('p') ? ['--', q.get('p'), q.get('t') || ''] : q.has('check') ? ['check', q.get('check') || '10'] : [],
+  types: s => s === 'pattern' || s === 'text',
+  pad: scene => { const [what, going, fixes, blows, found] = scene.split(' ');
+    return what === 'pattern' ? [signs, [...arrows, { ...text, k: '\t' }, undo, run]] : what === 'text' ? [[...arrows, { ...pattern, k: '\x1b[Z' }, undo, run]] : what === 'help' ? [[{ t: 'Close', k: K.esc, main: true }]]
+      : train(going === 'going', +fixes, blows === 'blows', found === 'found'); },
+  bye: printed => printed.trim() || 'All change, please.',
+});
+</script>
+</body>
+</html>

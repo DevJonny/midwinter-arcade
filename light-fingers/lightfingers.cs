@@ -24,7 +24,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-return Game.Run(args);
+return await Game.Run(args);
 
 // ───────────────────────────── things ─────────────────────────────
 
@@ -822,10 +822,29 @@ record struct Key(K Kind, char C = '\0', int X = 0, int Y = 0, string S = null);
 
 static class Term
 {
+#if !BROWSER
     [DllImport("libc", SetLastError = true)] static extern int open(string p, int flags); [DllImport("libc")] static extern int tcgetattr(int fd, byte[] t); [DllImport("libc")] static extern int tcsetattr(int fd, int act, byte[] t); [DllImport("libc")] static extern void cfmakeraw(byte[] t); [DllImport("libc")] static extern nint read(int fd, byte[] buf, nint n);
     [DllImport("libc")] static extern int isatty(int fd); [DllImport("libc")] static extern int dup2(int from, int to);
-    static readonly byte[] saved = new byte[512]; static bool raw; static readonly Stream stdout = Console.OpenStandardOutput(); static readonly List<byte> buf = new(); static long lastByte; static readonly Queue<Key> keys = new();
-    public static readonly AutoResetEvent Stir = new(false);
+    static readonly byte[] saved = new byte[512]; static bool raw; static readonly Stream stdout = Console.OpenStandardOutput();
+#endif
+    static readonly List<byte> buf = new(); static long lastByte; static readonly Queue<Key> keys = new();
+
+#if BROWSER     // terminal/Web.cs stands in for the terminal. One thread does everything there, so waiting has to let go of it.
+    public static int Width => Web.Width; public static int Height => Web.Height;
+    public static bool Enter() { Web.Typed = b => { buf.AddRange(b); lastByte = Stopwatch.GetTimestamp(); }; Write("\x1b[?1003h\x1b[2J"); return true; }
+    public static void Leave() { }
+    public static void Write(string s) => Web.Write(s);
+    public static async Task Rest(int ms) => await Task.Delay(ms);
+    public static Task<bool> Stirred(int ms) => Web.Wait(ms);
+    public static void Scene(string name) => Web.Scene(name);
+#else
+    static readonly AutoResetEvent stir = new(false);
+    public static int Width => Console.WindowWidth; public static int Height => Console.WindowHeight;
+    public static Task Rest(int ms) { Thread.Sleep(ms); return Task.CompletedTask; }
+    /// Waits for a key. True if one came in time.
+    public static Task<bool> Stirred(int ms) => Task.FromResult(stir.WaitOne(ms));
+    /// Tells the browser version which buttons would be useful.
+    public static void Scene(string name) { }
 
     public static readonly bool Piped = isatty(0) == 0;
     public static bool Enter()
@@ -833,10 +852,11 @@ static class Term
         if (Piped) { int k = open("/dev/tty", 0); if (k < 0 || dup2(k, 0) < 0) return false; }
         _ = Console.WindowWidth; if (tcgetattr(0, saved) != 0) return false; var t = (byte[])saved.Clone(); cfmakeraw(t); tcsetattr(0, 0, t); raw = true;
         Write("\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1003h\x1b[?1006h\x1b]0;Light Fingers\x07\x1b[2J");
-        new Thread(() => { var b = new byte[4096]; while (true) { nint n = read(0, b, b.Length); if (n <= 0) { Thread.Sleep(50); continue; } lock (buf) { for (int i = 0; i < n; i++) buf.Add(b[i]); lastByte = Stopwatch.GetTimestamp(); } Stir.Set(); } }, 256 * 1024) { IsBackground = true }.Start(); return true;
+        new Thread(() => { var b = new byte[4096]; while (true) { nint n = read(0, b, b.Length); if (n <= 0) { Thread.Sleep(50); continue; } lock (buf) { for (int i = 0; i < n; i++) buf.Add(b[i]); lastByte = Stopwatch.GetTimestamp(); } stir.Set(); } }, 256 * 1024) { IsBackground = true }.Start(); return true;
     }
     public static void Leave() { if (!raw) return; raw = false; Write("\x1b[?1003l\x1b[?1006l\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l\x1b]0;\x07"); tcsetattr(0, 0, saved); }
     public static void Write(string s) { try { stdout.Write(Encoding.UTF8.GetBytes(s)); stdout.Flush(); } catch (IOException) { } }
+#endif
 
     public static bool Waiting { get { if (keys.Count > 0) return true; lock (buf) return buf.Count > 0; } }
     public static bool Next(out Key k)
@@ -909,7 +929,12 @@ sealed class Save
         var s = new Save(); try { foreach (var l in File.ReadAllLines(file)) { int i = l.IndexOf(' '); if (i < 0) continue; string k = l[..i], v = l[(i + 1)..]; switch (k) { case "total": long.TryParse(v, out s.Total); break; case "nights": int.TryParse(v, out s.Nights); break; case "away": int.TryParse(v, out s.Away); break; case "best": int.TryParse(v, out s.Best); break; case "shelf": s.Shelf.Add(v); break; case "tip": s.Tips.Add(v); break; } } } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return s;
     }
-    public void Keep() { try { var l = new List<string> { $"total {Total}", $"nights {Nights}", $"away {Away}", $"best {Best}" }; l.AddRange(Shelf.TakeLast(60).Select(s => "shelf " + s)); l.AddRange(Tips.Select(t => "tip " + t)); File.WriteAllLines(file, l); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+#if BROWSER
+    static void Tell() => Web.Saved(file);
+#else
+    static void Tell() { }
+#endif
+    public void Keep() { try { var l = new List<string> { $"total {Total}", $"nights {Nights}", $"away {Away}", $"best {Best}" }; l.AddRange(Shelf.TakeLast(60).Select(s => "shelf " + s)); l.AddRange(Tips.Select(t => "tip " + t)); File.WriteAllLines(file, l); Tell(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 }
 
 // ───────────────────────────── Game ─────────────────────────────
@@ -933,10 +958,10 @@ sealed class Game
           dotnet run lightfingers.cs -- --check 60         build 60 museums, send simulated thieves in, check the rules hold
           dotnet run lightfingers.cs -- --colours 256      for terminals without full colour (or --colours full)
 
-        Your takings are kept in ~/.lightfingers. The terminal needs 80 columns and 24 rows; 110 by 30 is nicer.
+        Your takings are kept in ~/.lightfingers. The terminal needs 40 columns and 24 rows; 110 by 30 is nicer.
         """;
 
-    public static int Run(string[] args)
+    public static async Task<int> Run(string[] args)
     {
         string seed = null, colours = null; int grade = 1; bool watch = false;
         for (int i = 0; i < args.Length; i++) switch (args[i])
@@ -949,8 +974,10 @@ sealed class Game
             }
         string ct = Environment.GetEnvironmentVariable("COLORTERM") ?? "", term = Environment.GetEnvironmentVariable("TERM_PROGRAM") ?? ""; bool full = colours == "full" || colours != "256" && (ct.Contains("truecolor") || ct.Contains("24bit") || term is "iTerm.app" or "ghostty" or "WezTerm" or "vscode" || (Environment.GetEnvironmentVariable("TERM") ?? "").Contains("kitty"));
         if (OperatingSystem.IsWindows() || !Term.Enter()) { Console.WriteLine("Light Fingers needs a real terminal (macOS or Linux)."); return 1; }
+#if !BROWSER
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Term.Leave(); using var hup = PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => { Term.Leave(); Environment.Exit(0); });
-        try { new Game(full).Play(seed, grade, watch); } catch (Quit) { } finally { Term.Leave(); }
+#endif
+        try { await new Game(full).Play(seed, grade, watch); } catch (Quit) { } finally { Term.Leave(); }
         return 0;
     }
     sealed class Quit : Exception { }
@@ -960,25 +987,25 @@ sealed class Game
 
     // ── input ──
     int lastW, lastH;
-    bool Fit() { int w = Math.Max(20, Console.WindowWidth), h = Math.Max(8, Console.WindowHeight); if (w == lastW && h == lastH) return false; lastW = w; lastH = h; s.Size(w, h); Term.Write("\x1b[0m\x1b[2J"); return true; }
+    bool Fit() { int w = Math.Max(20, Term.Width), h = Math.Max(8, Term.Height); if (w == lastW && h == lastH) return false; lastW = w; lastH = h; s.Size(w, h); Term.Write("\x1b[0m\x1b[2J"); return true; }
     /// Waits for a key. Draws again when the window changes size, and every few milliseconds if asked to.
-    Key Read(Action draw, int every = -1)
+    async Task<Key> Read(Action draw, int every = -1)
     {
         draw(); while (true)
         {
             if (Term.Next(out var k)) { if (k.Kind == K.Quit) throw new Quit(); return k; }
-            bool stirred = Term.Stir.WaitOne(every > 0 ? every : 60); if (Fit() || every > 0 && !stirred) draw(); if (every > 0 && !stirred && !Term.Waiting) return new(K.None);
+            bool stirred = await Term.Stirred(every > 0 ? every : 60); if (Fit() || every > 0 && !stirred) draw(); if (every > 0 && !stirred && !Term.Waiting) return new(K.None);
         }
     }
 
-    void Play(string seed, int grade, bool watch)
+    async Task Play(string seed, int grade, bool watch)
     {
-        Fit(); if (seed != null) { var p = Build(seed, grade); if (watch) Replay(p, p.Proof, "The accomplice"); else Rob(p); } else if (watch) { var p = Build(Architect.Word(dice), grade); Replay(p, p.Proof, "The accomplice"); }
-        while (Title(out var plan)) Rob(plan);
+        Fit(); if (seed != null) { var p = await Build(seed, grade); if (watch) await Replay(p, p.Proof, "The accomplice"); else await Rob(p); } else if (watch) { var p = await Build(Architect.Word(dice), grade); await Replay(p, p.Proof, "The accomplice"); }
+        while (await Title() is { } plan) await Rob(plan);
     }
-    Plan Build(string seed, int grade)
+    async Task<Plan> Build(string seed, int grade)
     {
-        var t = Task.Run(() => Architect.Build(seed, grade)); int i = 0; while (!t.Wait(80)) { s.Wipe(Ink.Night); Mid(s.H / 2, "Casing the building" + new string('.', i++ % 4), Ink.Dim); s.Show(); } return t.Result;
+        Term.Scene("wait"); var t = Task.Run(async () => { await Task.Delay(60); return Architect.Build(seed, grade); }); int i = 0; while (!t.IsCompleted) { s.Wipe(Ink.Night); Mid(s.H / 2, "Casing the building" + new string('.', i++ % 4), Ink.Dim); s.Show(); await Term.Rest(80); } return await t;
     }
     void Mid(int y, string t, int f, int b = -1, bool bold = false) => s.Text(Math.Max(0, (s.W - t.Length) / 2), y, t, f, b, bold);
     static string Cap(string t) => char.ToUpperInvariant(t[0]) + t[1..];
@@ -990,23 +1017,36 @@ sealed class Game
         ['L'] = ["#....", "#....", "#....", "#....", "#....", "#....", "#####"], ['I'] = ["###", ".#.", ".#.", ".#.", ".#.", ".#.", "###"], ['G'] = [".####", "#....", "#....", "#..##", "#...#", "#...#", ".####"], ['H'] = ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"], ['T'] = ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
         ['F'] = ["#####", "#....", "#....", "####.", "#....", "#....", "#...."], ['N'] = ["#...#", "##..#", "##..#", "#.#.#", "#..##", "#..##", "#...#"], ['E'] = ["#####", "#....", "#....", "####.", "#....", "#....", "#####"], ['R'] = ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"], ['S'] = [".####", "#....", "#....", ".###.", "....#", "....#", "####."], [' '] = ["...", "...", "...", "...", "...", "...", "..."],
     };
-    void Sign(int top)
+    void Sign(int top, string text = "LIGHT FINGERS")
     {
-        const string text = "LIGHT FINGERS"; int w = text.Sum(c => font[c][0].Length + 1) - 1, x0 = (s.W - w) / 2; double t = clock.Elapsed.TotalSeconds, bx = x0 + w / 2.0 + Math.Sin(t * .55) * w * .62, by = top + 2 + Math.Sin(t * .9) * 1.2;
+        int w = text.Sum(c => font[c][0].Length + 1) - 1, x0 = (s.W - w) / 2; double t = clock.Elapsed.TotalSeconds, bx = x0 + w / 2.0 + Math.Sin(t * .55) * w * .62, by = top + 2 + Math.Sin(t * .9) * 1.2;
         double Lit(int x, double y) { double a = (x - bx) / 13, b = (y - by) / 3.4, r = a * a + b * b; return r > 1 ? 0 : 1 - r * r; }
         for (int y = top - 2; y < top + 7; y++) for (int x = 0; x < s.W; x++) if (s.In(x, y)) { double l = Lit(x, y); if (l > 0) s.At(x, y).B = Ink.Mix(Ink.Night, 0x6a5526, l); }
         int cx = x0; foreach (char c in text) { var g = font[c]; for (int gx = 0; gx < g[0].Length; gx++) for (int row = 0; row < 4; row++) { bool a = g[row * 2][gx] == '#', b = row * 2 + 1 < 7 && g[row * 2 + 1][gx] == '#'; if (!a && !b || !s.In(cx + gx, top + row)) continue; ref var q = ref s.At(cx + gx, top + row); q.C = a && b ? '█' : a ? '▀' : '▄'; q.F = Ink.Mix(0x263350, 0xfff0c0, Lit(cx + gx, top + row)); } cx += g[0].Length + 1; }
     }
-    readonly Plan[] offers = new Plan[4]; Task drawing;
-    void Offer() { var seeds = new[] { Architect.Word(dice), Architect.Word(dice), Architect.Word(dice), DateTime.Now.ToString("d MMMM yyyy", CultureInfo.InvariantCulture) }; Array.Clear(offers); drawing = Task.Run(() => { for (int i = 0; i < 4; i++) offers[i] = Architect.Build(seeds[i], i == 3 ? 1 : i); }); }
-
-    bool Title(out Plan plan)
+    /// The title for a narrow screen.
+    readonly int[] doors = new int[4];
+    void Door(int pick, string typing)
     {
-        plan = null; Offer(); int pick = save.Nights == 0 ? 0 : 1; string typing = null; if (!save.Tips.Contains("rules")) { save.Tips.Add("rules"); save.Keep(); Rules(); }
+        s.Wipe(Ink.Night); int y = s.H >= 28 ? 2 : 1; Sign(y, "LIGHT"); Sign(y += 5, "FINGERS"); y += s.H >= 28 ? 6 : 5; string[] what = ["Small", "Grand", "Royal", "Tonight's"];
+        for (int i = 0; i < 4; i++)
+        {
+            doors[i] = y; var o = offers[i]; bool on = i == pick && typing == null; if (on) for (int j = 0; j < 3; j++) s.Fill(0, y + j, s.W, 0x1c2742); int x = s.Text(1, y, what[i], on ? Ink.Gold : Ink.Text, bold: on) + 1; if (o == null) { s.Text(x, y, "drawing the plans...", Ink.Faint); y += 3; continue; }
+            s.Text(x, y, o.Name, on ? 0xffffff : Ink.Dim, max: s.W - x); var c = o.Cases.Find(c => c.Wanted); int row = y + 1; foreach (var w in Wrap($"{Cap(Lore.Things[(int)c.What])}, {Money(c.Value)}. {o.Guards.Count} guards, {o.Cases.Count} pieces.", s.W - 3).Take(2)) s.Text(1, row++, w, on ? Ink.Dim : Ink.Faint); y += 3;
+        }
+        if (typing != null) s.Text(1, y, "Name a museum: " + typing + "▌", 0xffffff); else if (save.Nights > 0) Mid(y, $"{save.Away} of {save.Nights} got away with. {Money(save.Total)}.", Ink.Dim); else Mid(y, "Nothing moves until you do.", Ink.Dim);
+    }
+    readonly Plan[] offers = new Plan[4]; Task drawing;
+    void Offer() { var seeds = new[] { Architect.Word(dice), Architect.Word(dice), Architect.Word(dice), DateTime.Now.ToString("d MMMM yyyy", CultureInfo.InvariantCulture) }; Array.Clear(offers); drawing = Task.Run(async () => { for (int i = 0; i < 4; i++) { await Task.Delay(20); offers[i] = Architect.Build(seeds[i], i == 3 ? 1 : i); } }); }
+
+    async Task<Plan> Title()
+    {
+        Offer(); int pick = save.Nights == 0 ? 0 : 1; string typing = null; if (!save.Tips.Contains("rules")) { save.Tips.Add("rules"); save.Keep(); await Rules(); }
         while (true)
         {
-            var k = Read(() =>
+            Term.Scene(typing != null ? "typing" : "title"); var k = await Read(() =>
             {
+                if (s.W < Full) { Door(pick, typing); s.Show(); return; }
                 s.Wipe(Ink.Night); bool tall = s.H >= 28; int top = tall ? 4 : 2; Sign(top); int y = top + (tall ? 7 : 5); Mid(y, "One thief. One night. Nothing moves until you do.", Ink.Text); y += tall ? 3 : 2; int x = Math.Max(1, (s.W - 72) / 2); string[] what = ["1  Small", "2  Grand", "3  Royal", "D  Tonight's"];
                 for (int i = 0; i < 4; i++) { var o = offers[i]; bool on = i == pick && typing == null; if (on) s.Fill(x - 1, y, 74, 0x1c2742); s.Text(x, y, (on ? "► " : "  ") + what[i], on ? Ink.Gold : Ink.Text, bold: on); if (o == null) s.Text(x + 17, y, "drawing the plans...", Ink.Faint); else { s.Text(x + 17, y, o.Name, on ? 0xffffff : Ink.Text); var c = o.Cases.Find(c => c.Wanted); s.Text(x + 17, y + 1, $"{Lore.Things[(int)c.What]}, {Money(c.Value)}. {o.Guards.Count} guards, {o.Cases.Count} pieces.", on ? Ink.Dim : Ink.Faint); } y += tall ? 3 : 2; }
                 if (typing != null) { s.Text(x, y, "Name a museum: ", Ink.Gold); s.Text(x + 15, y, typing + "▌", 0xffffff); s.Text(x, y + 1, "Any word makes a grand one, always the same. Enter to go in, Esc to think again.", Ink.Faint, max: s.W - x); }
@@ -1016,19 +1056,21 @@ sealed class Game
             }, 70);
             if (typing != null)
             {
-                if (k.Kind == K.Char && typing.Length < 30) typing += k.C; else if (k.Kind == K.Back && typing.Length > 0) typing = typing[..^1]; else if (k.Kind == K.Esc) typing = null; else if (k.Kind is K.Enter or K.Newline && typing.Trim().Length > 0) { plan = Build(typing, 1); return true; } continue;
+                if (k.Kind == K.Char && typing.Length < 30) typing += k.C; else if (k.Kind == K.Back && typing.Length > 0) typing = typing[..^1]; else if (k.Kind == K.Esc) typing = null; else if (k.Kind is K.Enter or K.Newline && typing.Trim().Length > 0) return await Build(typing, 1); continue;
             }
             int go = -1; switch (k.Kind)
             {
-                case K.Up: pick = (pick + 3) % 4; break; case K.Down: pick = (pick + 1) % 4; break; case K.Enter or K.Newline: go = pick; break; case K.Esc: return false;
-                case K.Char: switch (char.ToLowerInvariant(k.C)) { case 'q': return false; case '1' or '2' or '3': go = k.C - '1'; break; case 'd': go = 3; break; case 'k': pick = (pick + 3) % 4; break; case 'j': pick = (pick + 1) % 4; break; case ' ': go = pick; break; case 'n': if (drawing.IsCompleted) Offer(); break; case 't': typing = ""; break; case '?' or 'r': Rules(); break; } break;
+                case K.Up: pick = (pick + 3) % 4; break; case K.Down: pick = (pick + 1) % 4; break; case K.Enter or K.Newline: go = pick; break; case K.Esc: return null;
+                case K.Click when s.W < Full: { int hit = Array.FindIndex(doors, d => k.Y >= d && k.Y < d + 3); if (hit >= 0) if (hit == pick) go = hit; else pick = hit; break; }
+                case K.Char: switch (char.ToLowerInvariant(k.C)) { case 'q': return null; case '1' or '2' or '3': go = k.C - '1'; break; case 'd': go = 3; break; case 'k': pick = (pick + 3) % 4; break; case 'j': pick = (pick + 1) % 4; break; case ' ': go = pick; break; case 'n': if (drawing.IsCompleted) Offer(); break; case 't': typing = ""; break; case '?' or 'r': await Rules(); break; } break;
             }
-            if (go >= 0) { while (offers[go] == null && !drawing.IsFaulted) Thread.Sleep(20); plan = offers[go]; return true; }
+            if (go >= 0) { while (offers[go] == null && !drawing.IsFaulted) await Term.Rest(20); return offers[go]; }
         }
     }
 
-    void Rules()
+    async Task Rules()
     {
+        Term.Scene("any");
         (string, int)[] l =
         [
             ("Get in, take the piece you came for, get out by any window.", Ink.Text), ("", 0),
@@ -1038,7 +1080,18 @@ sealed class Game
             ("WHEN IT GOES WRONG", Ink.Gold), ("Guards run as fast as you, and lunge two tiles every third turn. Doors slow", Ink.Text), ("them. If one grabs you he takes your best piece back and you can run. With", Ink.Text), ("empty hands, that's the end. So is six in the morning.", Ink.Text), ("", 0),
             ("THINGS DO THINGS", Ink.Gold), ("Walk into an exhibit to use it. Every piece you steal changes what you can do.", Ink.Text), ("X, or the mouse, looks at anything. ? lists the keys.", Ink.Text),
         ];
-        while (Read(() => { s.Wipe(Ink.Night); int y = Math.Max(0, (s.H - l.Length - 2) / 2), x = Math.Max(1, (s.W - 78) / 2); foreach (var (t, c) in l) { s.Text(x, y, t, c, bold: c == Ink.Gold); int d = t.IndexOf("••"); if (d >= 0) { s.Text(x + d, y, "••", Ink.Red); s.Text(x + t.IndexOf("··"), y, "··", Ink.Amber); } y++; } Mid(Math.Min(s.H - 1, y + 1), "any key", Ink.Faint); s.Show(); }).Kind == K.Hover) { }
+        if (s.W < Full)
+        {   // on a narrow screen, run the lines together again and turn the pages
+            var rows = new List<(string t, int c)>(); string run = ""; void Flush() { if (run != "") foreach (var w in Wrap(run, s.W - 3)) rows.Add((w, Ink.Text)); run = ""; }
+            foreach (var (t, c) in l) if (t == "" || c == Ink.Gold) { Flush(); rows.Add((t, c)); } else if (t.Contains("••")) { Flush(); rows.Add(("•• red: seen, and chased.", Ink.Red)); rows.Add(("·· amber: he'll come over to look.", Ink.Amber)); } else run += (run == "" ? "" : " ") + t; Flush();
+            for (int at = 0; at < rows.Count;)
+            {
+                int room = s.H - 3, n = Math.Min(room, rows.Count - at); if (at + n < rows.Count) { int gap = rows.FindLastIndex(at + n - 1, n, r => r.t == ""); if (gap > at) n = gap - at; }
+                if ((await Read(() => { s.Wipe(Ink.Night); for (int i = 0; i < n && at + i < rows.Count; i++) s.Text(2, 1 + i, rows[at + i].t, rows[at + i].c, bold: rows[at + i].c == Ink.Gold); Mid(s.H - 1, at + n < rows.Count ? "more" : "that's all", Ink.Faint); s.Show(); })).Kind == K.Hover) continue; at += n; while (at < rows.Count && rows[at].t == "") at++;
+            }
+            return;
+        }
+        while ((await Read(() => { s.Wipe(Ink.Night); int y = Math.Max(0, (s.H - l.Length - 2) / 2), x = Math.Max(1, (s.W - 78) / 2); foreach (var (t, c) in l) { s.Text(x, y, t, c, bold: c == Ink.Gold); int d = t.IndexOf("••"); if (d >= 0) { s.Text(x + d, y, "••", Ink.Red); s.Text(x + t.IndexOf("··"), y, "··", Ink.Amber); } y++; } Mid(Math.Min(s.H - 1, y + 1), "any key", Ink.Faint); s.Show(); })).Kind == K.Hover) { }
     }
 
     // ── a night's work ──
@@ -1049,120 +1102,122 @@ sealed class Game
     void Note(string t, int ink = Ink.Text) => log.Add((n.Time, t, ink));
     void Tip(string id, string t) { if (save.Tips.Add(id)) { save.Keep(); Note(t, Ink.Green); } }
 
-    void Rob(Plan plan)
+    async Task Rob(Plan plan)
     {
         while (true)
         {
-            Enter(plan); var c = p.Cases.Find(c => c.Wanted); Note($"{p.Name}. You're here for {Lore.Things[(int)c.What]}, in {p.Where(c.At)}.", 0xffffff); Note($"You bought the floor plan. You didn't buy the guards. {p.Guards.Count} of them.", Ink.Dim); Tip("move", "Arrows to move, space to wait and listen. Bump into things to use them. ? for all the keys.");
-            if (!Night_()) return; save.Nights++; if (n.Over == End.Away) { save.Away++; save.Total += n.Worth; save.Best = Math.Max(save.Best, n.Worth); foreach (int k in n.Bag) save.Shelf.Add(Lore.Things[(int)p.Cases[k].What]); } save.Keep();
+            Enter(plan); var c = p.Cases.Find(c => c.Wanted); Note($"{p.Name}. You're here for {Lore.Things[(int)c.What]}, in {p.Where(c.At)}.", 0xffffff); Note($"You bought the floor plan. You didn't buy the guards. {p.Guards.Count} of them.", Ink.Dim); Tip("move", s.W < Full ? "The arrows walk. Waiting lets you listen. Bump into things to use them." : "Arrows to move, space to wait and listen. Bump into things to use them. ? for all the keys.");
+            if (!await Night_()) return; save.Nights++; if (n.Over == End.Away) { save.Away++; save.Total += n.Worth; save.Best = Math.Max(save.Best, n.Worth); foreach (int k in n.Bag) save.Shelf.Add(Lore.Things[(int)p.Cases[k].What]); } save.Keep();
             var final = n; var mine = done; var page = Paper.Write(final);
             while (true)
             {
-                var k = Read(() => Press(page), -1); if (k.Kind == K.Esc) return; char ch = char.ToLowerInvariant(k.C);
-                if (ch == 'q' || k.Kind is K.Enter or K.Newline) return; if (ch == 'r') break; if (ch == 'w') Replay(plan, plan.Proof, "The accomplice"); if (ch == 'v') Replay(plan, mine, "Your night"); if (ch == 'n') { plan = Build(Architect.Word(dice), plan.Grade); break; }
+                Term.Scene("paper"); var k = await Read(() => Press(page), -1); if (k.Kind == K.Esc) return; char ch = char.ToLowerInvariant(k.C);
+                if (ch == 'q' || k.Kind is K.Enter or K.Newline) return; if (ch == 'r') break; if (ch == 'w') await Replay(plan, plan.Proof, "The accomplice"); if (ch == 'v') await Replay(plan, mine, "Your night"); if (ch == 'n') { plan = await Build(Architect.Word(dice), plan.Grade); break; }
             }
         }
     }
 
-    bool Night_()
+    async Task<bool> Night_()
     {
         while (n.Over == End.None)
         {
-            var k = Read(Draw); Act? a = null; char ch = char.ToLowerInvariant(k.C); banner = null;
+            Term.Scene(keysOn ? "any" : mode == Mode.Aim ? "aim" : mode == Mode.Look && !hover ? "look" : n.Has(Loot.Hourglass) ? "night glass" : "night"); var k = await Read(Draw); Act? a = null; char ch = char.ToLowerInvariant(k.C); banner = null;
             int dir = k.Kind switch { K.Up => 0, K.Right => 1, K.Down => 2, K.Left => 3, K.Char => ch switch { 'k' => 0, 'l' => 1, 'j' => 2, 'h' => 3, _ => -1 }, _ => -1 }; bool shift = dir >= 0 && (k.X == 1 && k.Kind != K.Char || k.Kind == K.Char && char.IsUpper(k.C));
             if (keysOn) { keysOn = false; if (dir < 0) continue; }
-            if (k.Kind is K.Hover or K.Click) { int t = TileAt(k.X, k.Y); if (t < 0) { if (mode == Mode.Look) mode = Mode.Walk; continue; } if (mode == Mode.Aim) { cursor = t; if (k.Kind == K.Click && n.CanThrow(t)) { mode = Mode.Walk; Turn(new(Do.Coin, t)); } } else { mode = Mode.Look; hover = true; cursor = t; } continue; }
+            if (k.Kind is K.Hover or K.Click) { int t = TileAt(k.X, k.Y); if (t < 0) { if (mode == Mode.Look) mode = Mode.Walk; continue; } if (mode == Mode.Aim) { cursor = t; if (k.Kind == K.Click && n.CanThrow(t)) { mode = Mode.Walk; await Turn(new(Do.Coin, t)); } } else { mode = Mode.Look; hover = true; cursor = t; } continue; }
             if (mode != Mode.Walk && !(hover && mode == Mode.Look))
             {
                 if (dir >= 0) { for (int i = 0; i < (shift ? 4 : 1); i++) { int c = cursor + Plan.Step[dir]; if (c >= 0 && c < Plan.Size && !(dir == 1 && c % Plan.Wide == 0) && !(dir == 3 && cursor % Plan.Wide == 0)) cursor = c; } }
-                else if (mode == Mode.Aim && (k.Kind is K.Enter or K.Newline || ch is ' ' or 'c')) { if (n.CanThrow(cursor)) { mode = Mode.Walk; Turn(new(Do.Coin, cursor)); } else banner = "You can only throw to a floor tile you can see, 8 tiles away or less."; }
+                else if (mode == Mode.Aim && (k.Kind is K.Enter or K.Newline || ch is ' ' or 'c')) { if (n.CanThrow(cursor)) { mode = Mode.Walk; await Turn(new(Do.Coin, cursor)); } else banner = "You can only throw to a floor tile you can see, 8 tiles away or less."; }
                 else if (k.Kind == K.Tab && mode == Mode.Look) { var l = n.Guards.Where(g => n.Know(g) > 0).Select(g => g.At).Concat(p.Cases.Select(c => c.At)).ToList(); cursor = l[(l.IndexOf(cursor) + 1) % l.Count]; }
                 else mode = Mode.Walk; continue;
             }
             mode = Mode.Walk; hover = false;
-            if (dir >= 0) { if (shift) { Glide(dir); continue; } a = new(Do.Move, dir); }
+            if (dir >= 0) { if (shift) { await Glide(dir); continue; } a = new(Do.Move, dir); }
             else switch (k.Kind)
                 {
                     case K.Tab: panel = !panel; break;
-                    case K.Esc: if (Sure("Give up for the night? Y to go home.")) return false; break;
+                    case K.Esc: if (await Sure("Give up for the night? Y to go home.")) return false; break;
                     case K.Char:
                         switch (ch)
                         {
                             case ' ' or '.': a = new(Do.Wait); break;
-                            case 'z': Linger(); break;
+                            case 'z': await Linger(); break;
                             case 'x': mode = Mode.Look; cursor = n.At; break;
                             case 'c': if (n.Coins == 0) banner = "No coins left."; else { mode = Mode.Aim; cursor = n.At; } break;
                             case 's': if (n.CanSmash) a = new(Do.Smash); else banner = "Stand next to a case to smash it."; break;
                             case 'b': if (n.Smoke > 0) a = new(Do.Smoke); else banner = "No smoke left."; break;
-                            case 'd': if (n.Bag.Count == 0) banner = "You aren't carrying anything."; else a = Choose(); break;
+                            case 'd': if (n.Bag.Count == 0) banner = "You aren't carrying anything."; else a = await Choose(); break;
                             case 'u': if (n.Has(Loot.Hourglass)) a = new(Do.Undo); else banner = "Time only goes one way, unless you have an hourglass."; break;
                             case '?': keysOn = true; break;
-                            case 'q': if (Sure("Give up for the night? Y to go home.")) return false; break;
+                            case 'q': if (await Sure("Give up for the night? Y to go home.")) return false; break;
                         }
                         break;
                 }
             if (a is Act act)
             {
-                if (act.What == Do.Move) { int d = act.Arg; int to = n.At + Plan.Step[d]; if (to >= 0 && to < Plan.Size && p.Tile[to] == T.Exit && !n.GotIt && !Sure(n.Bag.Count == 0 ? "Leave with nothing? Y to climb out." : $"Leave without {Lore.Things[(int)p.Cases.Find(c => c.Wanted).What]}? Y to climb out.")) continue; string why = n.Bump(d, out bool ok); if (!ok) { if (why != null) banner = char.ToUpperInvariant(why[0]) + why[1..] + "."; continue; } }
-                Turn(act);
+                if (act.What == Do.Move) { int d = act.Arg; int to = n.At + Plan.Step[d]; if (to >= 0 && to < Plan.Size && p.Tile[to] == T.Exit && !n.GotIt && !await Sure(n.Bag.Count == 0 ? "Leave with nothing? Y to climb out." : $"Leave without {Lore.Things[(int)p.Cases.Find(c => c.Wanted).What]}? Y to climb out.")) continue; string why = n.Bump(d, out bool ok); if (!ok) { if (why != null) banner = char.ToUpperInvariant(why[0]) + why[1..] + "."; continue; } }
+                await Turn(act);
             }
         }
-        Draw(); Thread.Sleep(n.Over == End.Away ? 250 : 900); while (Term.Next(out var late)) if (late.Kind == K.Quit) throw new Quit(); return true;
+        Draw(); await Term.Rest(n.Over == End.Away ? 250 : 900); while (Term.Next(out var late)) if (late.Kind == K.Quit) throw new Quit(); return true;
     }
     bool hover;
-    bool Sure(string q) { banner = q; var k = Read(Draw); while (k.Kind == K.Hover) k = Read(Draw); banner = null; return char.ToLowerInvariant(k.C) == 'y'; }
-    Act? Choose()
+    async Task<bool> Sure(string q) { Term.Scene("yes"); banner = q; var k = await Read(Draw); while (k.Kind == K.Hover) k = await Read(Draw); banner = null; return char.ToLowerInvariant(k.C) == 'y'; }
+    async Task<Act?> Choose()
     {
-        if (n.Bag.Count == 1) return new(Do.Drop, 0); banner = "Put down which? " + string.Join("   ", n.Bag.Select((c, i) => $"{i + 1} {Lore.Short[(int)p.Cases[c].What]}")); var k = Read(Draw); while (k.Kind == K.Hover) k = Read(Draw); banner = null; int j = k.C - '1'; return j >= 0 && j < n.Bag.Count ? new(Do.Drop, j) : null;
+        if (n.Bag.Count == 1) return new(Do.Drop, 0); banner = "Put down which? " + string.Join("   ", n.Bag.Select((c, i) => $"{i + 1} {Lore.Short[(int)p.Cases[c].What]}")); Term.Scene("which " + n.Bag.Count); var k = await Read(Draw); while (k.Kind == K.Hover) k = await Read(Draw); banner = null; int j = k.C - '1'; return j >= 0 && j < n.Bag.Count ? new(Do.Drop, j) : null;
     }
 
     int Knowing() { int h = 0; foreach (var g in n.Guards) h = h * 3 + n.Know(g); return h; }
     int Trouble() => n.Guards.Count(g => g.Mind is Mind.Chase or Mind.Look && n.Know(g) > 0) * 100 + n.Alarm;
     bool Watched(int t) => near[t] || far[t];
     /// Keeps walking until there is something to think about.
-    void Glide(int d)
+    async Task Glide(int d)
     {
         for (int i = 0; i < 30 && n.Over == End.None; i++)
         {
             int to = n.Land(n.At, d, n.Has(Loot.Boots)); n.Bump(d, out bool ok); if (!ok || to < 0 || p.Tile[to] == T.Exit || Watched(to) || p.Thing[n.At + Plan.Step[d]] is not (Ob.None or Ob.Whisper or Ob.Bones)) { if (i == 0) banner = Watched(Math.Max(0, to)) ? "Not into the light. (Walk one step at a time if you mean it.)" : null; return; }
-            int k = Knowing(), room = p.RoomAt[n.At], tr = Trouble(); if (!Turn(new(Do.Move, d))) return; Draw(); if (Knowing() != k || Trouble() != tr || p.RoomAt[n.At] != room && room >= 0 && p.RoomAt[n.At] >= 0 || Watched(n.At)) return; Thread.Sleep(28); if (Term.Waiting) return;
+            int k = Knowing(), room = p.RoomAt[n.At], tr = Trouble(); if (!await Turn(new(Do.Move, d))) return; Draw(); if (Knowing() != k || Trouble() != tr || p.RoomAt[n.At] != room && room >= 0 && p.RoomAt[n.At] >= 0 || Watched(n.At)) return; await Term.Rest(28); if (Term.Waiting) return;
             int side = 0; foreach (int o in new[] { d ^ 1, d ^ 3 }) if (p.Tile[n.At + Plan.Step[o]] is T.Floor or T.Door && p.RoomAt[n.At + Plan.Step[o]] < 0) side++; if (side > 0) return;
         }
     }
-    void Linger() { for (int i = 0; i < 12 && n.Over == End.None; i++) { if (Watched(n.At) && !n.Hidden) { if (i == 0) banner = "Waiting here would get you seen."; return; } int k = Knowing(), tr = Trouble(); Turn(new(Do.Wait)); Draw(); if (Knowing() != k || Trouble() != tr) return; Thread.Sleep(40); if (Term.Waiting) return; } }
+    async Task Linger() { for (int i = 0; i < 12 && n.Over == End.None; i++) { if (Watched(n.At) && !n.Hidden) { if (i == 0) banner = "Waiting here would get you seen."; return; } int k = Knowing(), tr = Trouble(); await Turn(new(Do.Wait)); Draw(); if (Knowing() != k || Trouble() != tr) return; await Term.Rest(40); if (Term.Waiting) return; } }
 
-    bool Turn(Act a)
+    async Task<bool> Turn(Act a)
     {
         int seen = n.Story.Count, alarm = n.Alarm; var kept = n.Shelf.ToArray(); n.Rolled = (-1, -1); if (!n.Go(a)) return false; done.Add(a); if (a.What == Do.Undo) Array.Clear(heardWhen);
         foreach (var t in n.Says) { bool bad = t.Contains("sees you") || t.Contains("sleeve") || t.Contains("gone!") || t.Contains("whistle blows") || t.Contains("gasps"); Note(t, bad ? Ink.Red : t.Contains("comes to look") || t.Contains("woken") ? Ink.Amber : t.StartsWith("You have ") ? Ink.Gold : Ink.Text); }
         if (n.Alarm > alarm) flash = 3;
         for (int i = 0; i < n.Guards.Count; i++) if (n.Know(n.Guards[i]) > 0) { heardAt[i] = n.Guards[i].At; heardWhen[i] = n.Time; }
-        n.Danger(near, far); if (n.Over == End.None) Tips(); Ripples(); return true;
+        n.Danger(near, far); if (n.Over == End.None) Tips(); await Ripples(); return true;
     }
     void Tips()
     {
-        if (n.Guards.Exists(g => n.Know(g) == 1)) Tip("hear", "Footsteps through the wall. Faded guards are ones you can hear but not see."); if (n.Guards.Exists(g => n.View[g.At])) Tip("see", "That's a guard. Stay off the dots and he'll never know. X to look closer.");
+        if (n.Guards.Exists(g => n.Know(g) == 1)) Tip("hear", "Footsteps through the wall. Faded guards are ones you can hear but not see."); if (n.Guards.Exists(g => n.View[g.At])) Tip("see", "That's a guard. Stay off the dots and he'll never know. " + (s.W < Full ? "Tap him to look closer." : "X to look closer."));
         if (n.ToBell is > 0 and < 8) Tip("bell", "The clock is about to strike. While it does, nobody can hear you: a good moment to smash something."); if (n.Guards.Exists(g => g.Mind == Mind.Chase)) Tip("chase", "Run. Break his line of sight, use doors, B for smoke, or D to drop a piece he'll stop for.");
         foreach (int c in Enumerable.Range(0, p.Cases.Count)) if (n.Shelf[c] == 0 && Plan.Steps(n.At, p.Cases[c].At) == 1) Tip("case", "A case: walk into it four times to pick the lock in silence, or S to smash it."); if (n.Bag.Count > 0) Tip("bag", "You can leave by any window. An empty case, once a torch finds it, wakes the place up.");
     }
-    void Ripples()
+    async Task Ripples()
     {
-        if (n.Rolled.from >= 0) { int d = n.Rolled.to - n.Rolled.from; int st = d == 0 ? 0 : Math.Abs(d) >= Plan.Wide ? Math.Sign(d) * Plan.Wide : Math.Sign(d); for (int q = n.Rolled.from; ; q += st) { ball = (q, st); Draw(); if (q == n.Rolled.to || Term.Waiting) break; Thread.Sleep(35); } ball = (-1, -1); }
-        foreach (var z in n.Noises.ToArray()) { if (Term.Waiting) break; ringAt = z.At; ringDull = z.Drowned; int top = z.Drowned ? 2 : z.R; for (double r = 1; r <= top + .1; r += Math.Max(1, top / 5.0)) { ringR = (int)Math.Round(r); Draw(); Thread.Sleep(24); if (Term.Waiting) break; } } ringAt = -1;
-        while (flash > 0) { flash--; Draw(); if (Term.Waiting) { flash = 0; break; } Thread.Sleep(60); }
+        if (n.Rolled.from >= 0) { int d = n.Rolled.to - n.Rolled.from; int st = d == 0 ? 0 : Math.Abs(d) >= Plan.Wide ? Math.Sign(d) * Plan.Wide : Math.Sign(d); for (int q = n.Rolled.from; ; q += st) { ball = (q, st); Draw(); if (q == n.Rolled.to || Term.Waiting) break; await Term.Rest(35); } ball = (-1, -1); }
+        foreach (var z in n.Noises.ToArray()) { if (Term.Waiting) break; ringAt = z.At; ringDull = z.Drowned; int top = z.Drowned ? 2 : z.R; for (double r = 1; r <= top + .1; r += Math.Max(1, top / 5.0)) { ringR = (int)Math.Round(r); Draw(); await Term.Rest(24); if (Term.Waiting) break; } } ringAt = -1;
+        while (flash > 0) { flash--; Draw(); if (Term.Waiting) { flash = 0; break; } await Term.Rest(60); }
     }
 
     // ── drawing the museum ──
-    int mapX, mapY; bool wide;
+    int mapX, mapY, left, tw; bool wide, thin; const int Full = 78;        // columns for the whole museum; with fewer, the floor slides along under you
     int TileAt(int x, int y) { x = x - mapX; y -= mapY; return x < 0 || y < 0 || x >= Plan.Wide * 2 || y >= Plan.High ? -1 : y * Plan.Wide + x / 2; }
     static char Letter(Guard g) => g.Name.StartsWith("the ") ? 'M' : g.Name[0];
     static readonly string arrows = "▲►▼◄";
 
-    void Draw() { s.Wipe(Ink.Night); if (s.W < 78 || s.H < 23) { Mid(s.H / 2, "Please make the window at least 80 by 24.", Ink.Text); s.Show(); return; } Museum(null); s.Show(); }
+    bool Cramped() { if (s.W >= 40 && s.H >= 23) return false; Mid(s.H / 2, "This needs a bit more room:", Ink.Text); Mid(s.H / 2 + 1, "40 by 24, or better 80.", Ink.Text); return true; }
+    void Draw() { s.Wipe(Ink.Night); if (!Cramped()) Museum(null); s.Show(); }
 
     void Museum(string watching)
     {
-        wide = s.W >= 109; int total = wide ? 76 + 2 + 31 : 76, spare = s.H - 24; mapX = (s.W - total) / 2; mapY = spare >= 5 ? 2 : 1; int logTop = mapY + Plan.High, logRows = Math.Min(8, s.H - logTop - 1 - (watching != null ? 1 : 0));
+        wide = s.W >= 109; thin = s.W < Full; int total = wide ? 76 + 2 + 31 : thin ? s.W : 76, spare = s.H - 24; mapX = left = (s.W - total) / 2; tw = Math.Min(76, s.W);
+        if (thin) { int eye = (mode == Mode.Walk || hover ? n.At : cursor) % Plan.Wide; mapX = -2 * Math.Clamp(eye - s.W / 4, 0, Plan.Wide - s.W / 2); } mapY = spare >= 5 ? 2 : 1; int logTop = mapY + Plan.High, logRows = Math.Min(thin ? 14 : 8, s.H - logTop - 1 - (watching != null ? 1 : 0));
         var view = n.View; var lit = new Bits(); var glow = new Bits(); var paths = new Dictionary<int, (char c, int ink)>(); var route = new Bits();
         foreach (var g in n.Guards) { int k = n.Know(g); var (a, b) = n.Beam(g, false); foreach (int t in a.All()) if (k > 0 || view[t]) lit.Add(t); foreach (int t in b.All()) if (k > 0 || view[t]) glow.Add(t); if (k > 0) { if (g.N1 >= 0) paths[g.N1] = (arrows[Night.FaceTo(g.At, g.N1, g.NFace)], Ink.Red); if (g.N2 >= 0) paths[g.N2] = (arrows[Night.FaceTo(g.N1, g.N2, g.NFace)], Ink.Red); if (g.Reach >= 0) paths[g.Reach] = ('!', Ink.Red); } }
         var dn = new Bits(); var df = new Bits(); foreach (var g in n.Guards) { bool k = n.Know(g) > 0; var (a, b) = n.Beam(g, true); foreach (int t in a.All()) if (k || view[t]) dn.Add(t); foreach (int t in b.All()) if (k || view[t]) df.Add(t); }
@@ -1213,38 +1268,39 @@ sealed class Game
         }
         for (int i = 0; i < n.Guards.Count; i++)
         {
-            var g = n.Guards[i]; int k = n.Know(g); int at = k > 0 ? g.At : heardAt[i]; if (k == 0 && (heardWhen[i] == 0 || n.Time - heardWhen[i] > 8 || view[at])) continue; int x = mapX + at % Plan.Wide * 2, y = mapY + at / Plan.Wide; ref var q = ref s.At(x, y);
+            var g = n.Guards[i]; int k = n.Know(g); int at = k > 0 ? g.At : heardAt[i]; if (k == 0 && (heardWhen[i] == 0 || n.Time - heardWhen[i] > 8 || view[at])) continue; int x = mapX + at % Plan.Wide * 2, y = mapY + at / Plan.Wide; if (!s.In(x, y)) continue; ref var q = ref s.At(x, y);
             if (k == 0) { Cell(x, y, "??", Ink.Mix(0xc0a070, Ink.Plan, (n.Time - heardWhen[i]) / 9.0), q.B, false); continue; }
             string c = g.Mind == Mind.Out ? "xx" : g.Sleep > 0 ? $"{Letter(g)}z" : g.Face == 3 ? $"◄{Letter(g)}" : $"{Letter(g)}{arrows[g.Face]}"; var (fg, bg) = g.Mind switch { Mind.Chase => (0xffffff, 0xd02a1c), Mind.Look => (0x201000, 0xffa62b), Mind.Search => (0x201000, 0xd89a4a), Mind.Out => (0xc0c0c0, 0x3a3a44), Mind.Return or Mind.Fetch => (0xffffff, 0x3a62b8), Mind.Tend => (0xffffff, 0x9a4a8a), _ => (0x1c1408, 0xe8d8a8) };
             if (k == 1) { bg = Ink.Mix(bg, Ink.Plan, .62); fg = Ink.Mix(0xffffff, bg, .15); } Cell(x, y, c, fg, bg, true);
         }
         { int x = mapX + n.At % Plan.Wide * 2, y = mapY + n.At / Plan.Wide; bool bad = n.Exposed; Cell(x, y, n.Armour ? "╓╖" : n.Bag.Count > 0 ? "@$" : "@ ", n.Hidden ? 0x9ff0d0 : 0x04140e, bad ? 0xff8a70 : n.Hidden ? 0x174a3a : 0x3fe0a8, true); }
-        if (mode != Mode.Walk) { int x = mapX + cursor % Plan.Wide * 2, y = mapY + cursor / Plan.Wide; for (int i = 0; i < 2; i++) { ref var q = ref s.At(x + i, y); q.B = mode == Mode.Aim && !n.CanThrow(cursor) ? 0x803030 : 0xffffff; q.F = 0x101010; } }
+        if (mode != Mode.Walk) { int x = mapX + cursor % Plan.Wide * 2, y = mapY + cursor / Plan.Wide; for (int i = 0; i < 2; i++) if (s.In(x + i, y)) { ref var q = ref s.At(x + i, y); q.B = mode == Mode.Aim && !n.CanThrow(cursor) ? 0x803030 : 0xffffff; q.F = 0x101010; } }
 
         // the line along the top
-        int hy = mapY - 1; if (flash > 0 && flash % 2 == 1) s.Fill(0, hy, s.W, 0x8a1c14); int hx = mapX; hx = s.Text(hx, hy, Night.Clock(n.Time), 0xffffff, bold: true) + 2;
-        int bell = n.ToBell; string rb; int ri; if (n.Ringing) { int left = 0; while (n.RingsAt(n.Time + left)) left++; rb = $"THE CLOCK IS STRIKING: {left} turn{(left == 1 ? "" : "s")} of cover"; ri = 0xff9ab8; } else { int m = Night.Strokes(n.Time + bell); rb = $"strikes {m} in {bell}"; ri = bell < 8 ? Ink.Amber : Ink.Dim; } hx = s.Text(hx, hy, rb, ri) + 2;
-        hx = s.Text(hx, hy, "alarm ", Ink.Dim); for (int i = 0; i < 5; i++) hx = s.Text(hx, hy, i < n.Alarm ? "●" : "○", i < n.Alarm ? Ink.Red : Ink.Faint); hx += 2; hx = s.Text(hx, hy, "coins ", Ink.Dim); hx = s.Text(hx, hy, n.Coins.ToString(), Ink.Text) + 2; hx = s.Text(hx, hy, "smoke ", Ink.Dim); hx = s.Text(hx, hy, n.Smoke.ToString(), Ink.Text) + 2; if (n.Bag.Count > 0) s.Text(hx, hy, Money(n.Worth), Ink.Gold, bold: true, max: Math.Max(0, mapX + total - hx));
-        if (spare >= 5 && mapY >= 2 && watching == null) { string code = $"{p.Name}  ({p.Seed}{(p.Grade == 1 ? "" : " " + p.Grade)})"; s.Text(mapX, 0, code, Ink.Faint); }
+        int hy = mapY - 1; if (flash > 0 && flash % 2 == 1) s.Fill(0, hy, s.W, 0x8a1c14); int hx = left; hx = s.Text(hx, hy, Night.Clock(n.Time), 0xffffff, bold: true) + 2;
+        int bell = n.ToBell; string rb; int ri; if (n.Ringing) { int more = 0; while (n.RingsAt(n.Time + more)) more++; rb = $"THE CLOCK IS STRIKING: {more} turn{(more == 1 ? "" : "s")} of cover"; ri = 0xff9ab8; if (thin) rb = $"STRIKING: {more}"; } else { int m = Night.Strokes(n.Time + bell); rb = $"strikes {m} in {bell}"; ri = bell < 8 ? Ink.Amber : Ink.Dim; } hx = s.Text(hx, hy, rb, ri) + 2;
+        if (!thin) hx = s.Text(hx, hy, "alarm ", Ink.Dim); for (int i = 0; i < 5; i++) hx = s.Text(hx, hy, i < n.Alarm ? "●" : "○", i < n.Alarm ? Ink.Red : Ink.Faint); hx += 2; hx = s.Text(hx, hy, thin ? "c" : "coins ", Ink.Dim); hx = s.Text(hx, hy, n.Coins.ToString(), Ink.Text) + (thin ? 1 : 2); hx = s.Text(hx, hy, thin ? "s" : "smoke ", Ink.Dim); hx = s.Text(hx, hy, n.Smoke.ToString(), Ink.Text) + (thin ? 1 : 2);
+        if (n.Bag.Count > 0) { string worth = Money(n.Worth); if (hx + worth.Length > left + total && n.Worth >= 1000) worth = $"£{n.Worth / 1000}k"; s.Text(hx, hy, worth, Ink.Gold, bold: true, max: Math.Max(0, left + total - hx)); }
+        if (spare >= 5 && mapY >= 2 && watching == null) { string code = $"{p.Name}  ({p.Seed}{(p.Grade == 1 ? "" : " " + p.Grade)})"; s.Text(left, 0, code, Ink.Faint); }
 
         // what the arrows would do, and the state you are in
-        int ly = logTop; if (watching != null) { s.Text(mapX, ly, watching, Ink.Gold, max: s.W - mapX); }
-        else if (banner != null) s.Text(mapX, ly, banner, Ink.Gold, bold: true, max: total);
-        else if (mode == Mode.Aim) { int hears = n.Guards.Count(g => n.Know(g) > 0 && Plan.Within(g.At, cursor, 6 + (g.Trait == Trait.Ears ? 3 : 0))); s.Text(mapX, ly, n.Ringing ? "Nobody would hear a coin over the clock." : $"Throw a coin here? Everybody in the blue would come: {(hears == 0 ? "nobody you know of" : hears == 1 ? "one guard you know of" : hears + " guards you know of")}. Enter throws.", Ink.Blue, max: total); }
-        else if (mode == Mode.Look) { var d = Describe(cursor); int r0 = ly; foreach (var w in Wrap(d, 76)) if (r0 < logTop + logRows) s.Text(mapX, r0++, w, 0xffffff); }
+        int ly = logTop; if (watching != null) { foreach (var w in Wrap(watching, s.W - left)) if (ly < s.H) s.Text(left, ly++, w, Ink.Gold); ly--; }
+        else if (banner != null) { foreach (var w in Wrap(banner, total)) s.Text(left, ly++, w, Ink.Gold, bold: true); ly--; }
+        else if (mode == Mode.Aim) { int hears = n.Guards.Count(g => n.Know(g) > 0 && Plan.Within(g.At, cursor, 6 + (g.Trait == Trait.Ears ? 3 : 0))); foreach (var w in Wrap(n.Ringing ? "Nobody would hear a coin over the clock." : $"Throw a coin here? Everybody in the blue would come: {(hears == 0 ? "nobody you know of" : hears == 1 ? "one guard you know of" : hears + " guards you know of")}. {(thin ? "" : "Enter throws.")}", total)) s.Text(left, ly++, w, Ink.Blue); ly--; }
+        else if (mode == Mode.Look) { var d = Describe(cursor); int r0 = ly; foreach (var w in Wrap(d, tw)) if (r0 < logTop + logRows) s.Text(left, r0++, w, 0xffffff); }
         else
         {
             var bits = new List<(string, int)>(); if (n.Exposed) bits.Add(("SEEN! ", Ink.Red)); else if (n.Hidden) bits.Add((n.Armour ? "HIDDEN in the armour. " : "HIDDEN while you stand still. ", Ink.Green)); else if (near[n.At]) bits.Add((n.Shelter(n.At) ? "Hidden if you wait. " : "Waiting here: SEEN. ", n.Shelter(n.At) ? Ink.Green : Ink.Red)); else if (far[n.At]) bits.Add((n.Shelter(n.At) ? "Hidden if you wait. " : "Waiting here: noticed. ", n.Shelter(n.At) ? Ink.Green : Ink.Amber)); else if (n.Shelter(n.At)) bits.Add(("Shadow: hidden if you wait. ", Ink.Green));
             foreach (int d in new[] { n.Facing, 0, 1, 2, 3 }.Distinct()) { string b = n.Bump(d, out _); if (b != null && !(p.Thing[n.At + Plan.Step[d]] is Ob.Portrait or Ob.Mirror && bits.Count > 1)) bits.Add(($"{arrows[d]} {b}. ", Ink.Blue)); }
-            int bx = mapX, row = ly; foreach (var (t, i) in bits) { string u = t; while (u.Length > 0) { int room = mapX + 76 - bx; if (u.Length > room) { int cut = u.LastIndexOf(' ', Math.Max(0, Math.Min(room, u.Length - 1))); if (cut <= 0) { if (row > ly) break; row++; bx = mapX; continue; } s.Text(bx, row, u[..cut], i); u = u[(cut + 1)..]; if (row > ly) break; row++; bx = mapX; } else { bx = s.Text(bx, row, u, i); u = ""; } } }
+            int bx = left, row = ly; foreach (var (t, i) in bits) { string u = t; while (u.Length > 0) { int room = left + tw - bx; if (u.Length > room) { int cut = u.LastIndexOf(' ', Math.Max(0, Math.Min(room, u.Length - 1))); if (cut <= 0) { if (row > ly) break; row++; bx = left; continue; } s.Text(bx, row, u[..cut], i); u = u[(cut + 1)..]; if (row > ly) break; row++; bx = left; } else { bx = s.Text(bx, row, u, i); u = ""; } } }
             if (row > ly) { ly++; logRows--; }
         }
         // the log: the newest turn first, and each turn in the order it happened
-        if (!(mode == Mode.Look && Describe(cursor).Length > 76)) { int row = ly + 1, end = logTop + logRows + 1; foreach (var (when, text, ink) in log.TakeLast(30).GroupBy(q => q.time).OrderByDescending(q => q.Key).SelectMany(q => q)) { if (row >= Math.Min(end, s.H)) break; int age = n.Time - when; int f = Ink.Mix(ink, Ink.Night, Math.Min(.62, age * .16)); foreach (var line in Wrap(text, 76)) { if (row >= Math.Min(end, s.H)) break; s.Text(mapX, row++, line, f); } } }
-        if (wide) Side(mapX + 78, mapY); else if (panel) { for (int y = 0; y < Plan.High; y++) s.Fill(mapX + 44, mapY + y, 32, 0x141b2c); Side(mapX + 45, mapY); }
+        if (!(mode == Mode.Look && Describe(cursor).Length > tw)) { int row = ly + 1, end = logTop + logRows + 1; foreach (var (when, text, ink) in log.TakeLast(30).GroupBy(q => q.time).OrderByDescending(q => q.Key).SelectMany(q => q)) { if (row >= Math.Min(end, s.H)) break; int age = n.Time - when; int f = Ink.Mix(ink, Ink.Night, Math.Min(.62, age * .16)); foreach (var line in Wrap(text, tw)) { if (row >= Math.Min(end, s.H)) break; s.Text(left, row++, line, f); } } }
+        if (wide) Side(mapX + 78, mapY); else if (panel) { int px = left + total - 32; for (int y = 0; y < Plan.High; y++) s.Fill(px, mapY + y, 32, 0x141b2c); Side(px + 1, mapY); }
         if (keysOn) Keys();
     }
-    void Cell(int x, int y, string c, int f, int b, bool bold) { for (int i = 0; i < 2; i++) { ref var q = ref s.At(x + i, y); q.C = c[i]; q.F = f; q.B = b; q.Bold = bold; } }
+    void Cell(int x, int y, string c, int f, int b, bool bold) { for (int i = 0; i < 2; i++) if (s.In(x + i, y)) { ref var q = ref s.At(x + i, y); q.C = c[i]; q.F = f; q.B = b; q.Bold = bold; } }
     static List<string> Wrap(string t, int w) { var l = new List<string>(); while (t.Length > w) { int c = t.LastIndexOf(' ', w); if (c <= 0) c = w; l.Add(t[..c]); t = t[c..].TrimStart(); } l.Add(t); return l; }
 
     static string Doing(Guard g) => g.Mind switch { Mind.Out => "out cold", Mind.Chase => "CHASING", Mind.Look => "coming to look", Mind.Search => "searching", Mind.Fetch => "after your loot", Mind.Return => "putting it back", Mind.Tend => "at the music box", _ => g.Sleep > 0 ? "asleep standing" : "on his round" };
@@ -1263,7 +1319,8 @@ sealed class Game
     {
         string[] l = ["arrows or HJKL   walk, and use what you walk into", "shift + arrow    keep going until something happens", "space            wait. You hear further standing still", "Z                wait until something changes", "S                smash the case next to you (heard 9 tiles)", "C                throw a coin (heard 6 tiles)", "B                smoke, for 5 turns", "D                put a piece down. Guards stop for it", "U                turn the hourglass, if you have it", "X, or the mouse  look at anything", "Tab              pieces and guards, on a narrow screen", "Q                give up for the night", "",
             "♦1 a piece       ♦? plaster copy   oo coins   •  smoke", "≡≡ guards' rota  [] sarcophagus    ╓╖ armour  ╫╫ bones", "♪♫ music box     () globe          }{ moths   ⌂⌂ dolls' house", "°° portrait      ║║ mirror  ▒▒ window  (( whispering spot"];
-        int w = 66, x = mapX + (76 - w) / 2, y = mapY + 1; for (int i = -1; i <= l.Length; i++) { s.Fill(x, y + i + 1, w, 0x1b2438); if (i >= 0 && i < l.Length) s.Text(x + 2, y + i + 1, l[i], Ink.Text); }
+        if (thin) l = ["Hold an arrow to keep going.", "Wait    hear further, standing still", "Until   wait until something changes", "Smash   a case beside you: 9 tiles", "Coin    throw one: heard 6 tiles", "Smoke   for 5 turns", "Drop    guards stop for a piece", "Look    or tap: what is that?", "List    pieces and guards", "", "♦1 a piece       ♦? plaster copy", "oo coins         •  smoke", "≡≡ guards' rota  [] sarcophagus", "╓╖ armour        ╫╫ bones", "♪♫ music box     () globe", "}{ moths         ⌂⌂ dolls' house", "°° portrait      ║║ mirror", "▒▒ window        (( whispers"];
+        int w = Math.Min(66, s.W), x = left + (tw - w) / 2, y = mapY + (thin ? 0 : 1); for (int i = -1; i <= l.Length; i++) { s.Fill(x, y + i + 1, w, 0x1b2438); if (i >= 0 && i < l.Length) s.Text(x + 2, y + i + 1, l[i], Ink.Text); }
     }
 
     string Describe(int t)
@@ -1286,6 +1343,7 @@ sealed class Game
     // ── afterwards ──
     void Press(Paper.Page g)
     {
+        if (s.W < Full) { Clipping(g); return; }
         s.Wipe(Ink.Night); int w = Math.Min(s.W, 78), x = (s.W - w) / 2, body = w - 28; var text = new List<string>(); foreach (var b in g.Body) { if (text.Count > 0) text.Add(""); text.AddRange(Wrap(b, body)); }
         int want = Math.Max(text.Count, 14) + 8, h = Math.Min(s.H - 2, want), y0 = Math.Max(0, (s.H - 2 - h) / 2), room = h - 7; for (int y = 0; y < h; y++) { s.Fill(x, y0 + y, w, Ink.Paper); }
         int yy = y0; void C(string t, int f, bool bold = false) { s.Text(x + Math.Max(0, (w - t.Length) / 2), yy++, t, f, Ink.Paper, bold, w); } if (h > 22) yy++; C(string.Join(" ", g.Name.ToUpperInvariant().ToCharArray()) is var sp && sp.Length < w - 4 ? sp : g.Name.ToUpperInvariant(), Ink.PaperInk); s.Text(x + 2, yy++, new string('─', w - 4), Ink.PaperDim, Ink.Paper); C(g.Head, 0x8a1a10, true); C(g.Sub, Ink.PaperInk); s.Text(x + 2, yy++, new string('─', w - 4), Ink.PaperDim, Ink.Paper);
@@ -1294,14 +1352,26 @@ sealed class Game
         int ky = Math.Min(s.H - 1, y0 + h + 1), kx = Math.Max(0, (s.W - 74) / 2); foreach (var (k, t) in new[] { ("R", "again"), ("N", "another"), ("V", "watch your night"), ("W", "watch it done properly"), ("Enter", "home") }) { kx = s.Text(kx, ky, k, Ink.Gold, bold: true) + 1; kx = s.Text(kx, ky, t, Ink.Dim) + 3; } s.Show();
     }
 
-    void Replay(Plan plan, List<Act> acts, string who)
+    /// The same page for a narrow screen: as many stories as fit, with the figures underneath.
+    void Clipping(Paper.Page g)
+    {
+        s.Wipe(Ink.Night); int w = s.W, y = 0, foot = s.H - 1, figures = foot - 6; for (int i = 0; i < foot; i++) s.Fill(0, i, w, Ink.Paper);
+        void C(string t, int f, bool bold = false) { foreach (var l in Wrap(t, w - 2)) s.Text(Math.Max(0, (w - l.Length) / 2), y++, l, f, Ink.Paper, bold); } void Rule() => s.Text(1, y++, new string('─', w - 2), Ink.PaperDim, Ink.Paper);
+        C(g.Name.ToUpperInvariant(), Ink.PaperInk); Rule(); C(g.Head, 0x8a1a10, true); C(g.Sub, Ink.PaperInk); Rule();
+        foreach (var b in g.Body) { var l = Wrap(b, w - 2); if (y + l.Count > figures) break; foreach (var t in l) s.Text(1, y++, t, Ink.PaperInk, Ink.Paper); y++; }
+        y = figures; s.Text(1, y++, new string('─', w - 2), Ink.PaperDim, Ink.Paper); var box = g.Box.Append(("Unseen in", $"{p.Par} turns")).ToList(); int half = w / 2;
+        for (int i = 0; i < box.Count; i++) { int x = i % 2 == 0 ? 1 : half + 1, end = i % 2 == 0 ? half - 1 : w - 1; s.Text(x, y + i / 2, box[i].Item1, Ink.PaperDim, Ink.Paper); s.Text(end - box[i].Item2.Length, y + i / 2, box[i].Item2, Ink.PaperInk, Ink.Paper, true); }
+        s.Text(half + 1, y + 3, g.Rank + ".", 0x8a1a10, Ink.Paper, true, half - 2); Mid(foot, "R again  N new  V yours  W proper  Enter", Ink.Dim); s.Show();
+    }
+
+    async Task Replay(Plan plan, List<Act> acts, string who)
     {
         var (on, op, od, ol) = (n, p, done, log.ToList()); Enter(plan); int i = 0, speed = 2; bool paused = false; int[] ms = [420, 240, 130, 60, 20]; long next = clock.ElapsedMilliseconds + 700; string own = who == "Your night" ? "" : " Never seen once.";
         while (true)
         {
             string line = i >= acts.Count || n.Over != End.None ? $"{who}: {(n.Over == End.Away ? $"out at {Night.Clock(n.Time)}, {n.Time} turns.{own}" : "over.")}  R again, any other key to leave" : $"{who}, turn {n.Time} of {acts.Count}.  Space {(paused ? "goes on" : "pauses")}, arrows change speed, Q leaves";
-            void Paint() { s.Wipe(Ink.Night); if (s.W < 78 || s.H < 23) Mid(s.H / 2, "Please make the window at least 80 by 24.", Ink.Text); else Museum(line); s.Show(); } bool end = i >= acts.Count || n.Over != End.None;
-            Paint(); int wait = end || paused ? 200 : (int)Math.Max(1, next - clock.ElapsedMilliseconds); if (Term.Stir.WaitOne(Math.Min(wait, 200)) || Term.Waiting) while (Term.Next(out var k)) { char ch = char.ToLowerInvariant(k.C); if (k.Kind == K.Quit) throw new Quit(); if (k.Kind is K.Hover or K.None) continue; if (ch == 'r' && end) { Enter(plan); i = 0; next = clock.ElapsedMilliseconds + 500; break; } if (end || k.Kind == K.Esc || ch == 'q') { (n, p, done) = (on, op, od); log.Clear(); log.AddRange(ol); return; } if (ch == ' ') paused = !paused; if (k.Kind is K.Right or K.Up) speed = Math.Min(4, speed + 1); if (k.Kind is K.Left or K.Down) speed = Math.Max(0, speed - 1); }
+            void Paint() { s.Wipe(Ink.Night); if (!Cramped()) Museum(line); s.Show(); } bool end = i >= acts.Count || n.Over != End.None;
+            Term.Scene(end ? "replayed" : "replay"); Paint(); int wait = end || paused ? 200 : (int)Math.Max(1, next - clock.ElapsedMilliseconds); if (await Term.Stirred(Math.Min(wait, 200)) || Term.Waiting) while (Term.Next(out var k)) { char ch = char.ToLowerInvariant(k.C); if (k.Kind == K.Quit) throw new Quit(); if (k.Kind is K.Hover or K.None) continue; if (ch == 'r' && end) { Enter(plan); i = 0; next = clock.ElapsedMilliseconds + 500; break; } if (end || k.Kind == K.Esc || ch == 'q') { (n, p, done) = (on, op, od); log.Clear(); log.AddRange(ol); return; } if (ch == ' ') paused = !paused; if (k.Kind is K.Right or K.Up) speed = Math.Min(4, speed + 1); if (k.Kind is K.Left or K.Down) speed = Math.Max(0, speed - 1); }
             Fit(); if (!end && !paused && clock.ElapsedMilliseconds >= next && i < acts.Count) { n.Rolled = (-1, -1); n.Go(acts[i++]); foreach (var t in n.Says) Note(t); for (int g = 0; g < n.Guards.Count; g++) if (n.Know(n.Guards[g]) > 0) { heardAt[g] = n.Guards[g].At; heardWhen[g] = n.Time; } n.Danger(near, far); next = clock.ElapsedMilliseconds + ms[speed]; }
         }
     }

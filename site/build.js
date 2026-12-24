@@ -1,5 +1,6 @@
 // Puts the whole site together: node site/build.js <folder to write>
-// creations.json lists what is in the arcade. Skerrylight is compiled separately and copied in by the workflow.
+// creations.json lists what is in the arcade. The C# programs are compiled separately and copied in by the workflow:
+// Skerrylight whole, and for those marked `terminal` only the _framework folder beside their page.
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(root, 'artifacts/site'));
 const { floors, creations, coming } = JSON.parse(fs.readFileSync(path.join(__dirname, 'creations.json'), 'utf8'));
@@ -28,11 +29,12 @@ ${body}
 </html>
 `;
 
-const more = c => (c.more || []).map(m => `<a href="${m.repo ? `${repo}/${m.repo.includes('.') ? 'blob' : 'tree'}/main/${m.repo}` : `${c.id}/${m.file}`}">${esc(m.text)}</a>`).join(', ');
+// A program that runs both in the browser and in a terminal has a page for each.
+const more = c => (c.more || (c.terminal ? [{ text: 'Terminal version', file: 'terminal/' }] : [])).map(m => `<a href="${m.repo ? `${repo}/${m.repo.includes('.') ? 'blob' : 'tree'}/main/${m.repo}` : `${c.id}/${m.file}`}">${esc(m.text)}</a>`).join(', ');
 const lit = c => `    <li>
       <a class="open" href="${c.id}/${c.opens || ''}"><span class="glass"><img src="covers/${c.id}.webp" width="800" height="500" alt="" loading="lazy"></span><span class="sill"></span><h3>${esc(c.name)}</h3></a>
       <p class="tag">${esc(c.tag)}</p>
-      <p class="line">${esc(c.line)}</p>${c.more ? `\n      <p class="more">${more(c)}</p>` : ''}
+      <p class="line">${esc(c.line)}</p>${c.more || c.terminal ? `\n      <p class="more">${more(c)}</p>` : ''}
     </li>`;
 const dark = () => `    <li class="dark"><span class="glass"></span><span class="sill"></span><h3>${esc(coming.name)}</h3><p class="line">${esc(coming.line)}</p></li>`;
 const floor = f => `  <section class="floor" aria-labelledby="${f.id}">
@@ -56,16 +58,18 @@ ${floors.map(floor).join('\n')}
 for (const c of creations) {
   for (const f of c.files || []) copy(`${c.id}/${f}`, `${c.id}/${f}`);
   if (c.page) copy(`${c.id}/${c.page}`, `${c.id}/index.html`);
+  if (c.terminal) copy(`${c.id}/web/index.html`, `${c.id}/index.html`);
   if (!c.about) continue;
+  const room = c.terminal ? `${c.id}/terminal` : c.id, up = c.terminal ? '../../' : '../';
   const picture = c.film
-    ? `<video controls muted loop playsinline preload="metadata" poster="../covers/${c.id}.webp" src="../films/${c.id}.mp4" aria-label="A recording of ${esc(c.name)}"></video>`
-    : `<img src="../covers/${c.id}.webp" width="800" height="500" alt="">`;
-  put(`${c.id}/index.html`, page(c.name + ' · Midwinter Arcade', c.line, '../', `<main class="room">
-  <a class="back" href="../">Back to the arcade</a>
+    ? `<video controls muted loop playsinline preload="metadata" poster="${up}covers/${c.id}.webp" src="${up}films/${c.id}.mp4" aria-label="A recording of ${esc(c.name)}"></video>`
+    : `<img src="${up}covers/${c.id}.webp" width="800" height="500" alt="">`;
+  put(`${room}/index.html`, page(c.name + ' · Midwinter Arcade', c.line, up, `<main class="room">
+  <a class="back" href="${up}">Back to the arcade</a>
   <h1>${esc(c.name)}</h1>
   <p class="lead">${esc(c.line)}</p>
   <div class="glass">${picture}</div><span class="sill"></span>
-  <a class="button" href="${c.download}" download>Download ${esc(c.download)}</a>
+  <a class="button" href="${c.terminal ? '../' : ''}${c.download}" download>Download ${esc(c.download)}</a>${c.terminal ? ' <a class="button" href="../">Run it in the browser</a>' : ''}
   <section>${c.about.map(p => `<p>${esc(p)}</p>`).join('')}</section>
   <section><h2>How to start</h2><p>You need ${esc(c.needs)}. In the folder you downloaded it to:</p>
 <pre>${c.run.map(esc).join('\n')}</pre></section>
@@ -83,5 +87,6 @@ put('credits/index.html', page('Credits · Midwinter Arcade', 'Fonts, data and s
 ${credits.map(g => `  <section><h2>${esc(g.title)}</h2><ul>${g.items.map(i => `<li><b>${esc(i.name)}</b>, ${esc(i.by)}. ${i.licence ? `<a href="${licence(i)}">${esc(i.terms)}</a>` : esc(i.terms)}. ${esc(i.used)}</li>`).join('')}</ul></section>`).join('\n')}
 </main>`));
 
+copy('terminal/page', 'terminal');
 for (const f of ['style.css', 'snow.js', 'manifest.webmanifest', 'fonts', 'covers', 'films', 'icons/icon.svg', 'icons/icon-32.png', 'icons/icon-192.png', 'icons/icon-528.png']) copy('site/' + f, f);
 console.log(`${creations.length} creations in ${out}`);
