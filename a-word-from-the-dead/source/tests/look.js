@@ -1,0 +1,11 @@
+const n=+process.argv[2]||5,vp=process.argv[3]?{viewport:{width:+process.argv[3],height:+process.argv[4]}}:{};const names=['Alex','Grandma','Priya','Uncle Ted','Sam','Beatrice','Kwame','Bartholomew'].slice(0,n);
+require('./shot')(async p=>{let k=0;const s=async l=>{await p.waitForTimeout(450);await p.screenshot({path:`/tmp/s/${n}-${process.argv[3]||''}-${String(k++).padStart(2,'0')}-${l}.jpg`,type:'jpeg',quality:70});const o=await p.evaluate(()=>{const m=document.querySelector('#m');return [m.scrollHeight-m.clientHeight,m.scrollWidth-m.clientWidth]});if(o[0]>1||o[1]>0)console.log(l,'overflow',o)};
+const main=()=>p.locator('main [data-main]').click();
+await s('title');await main();for(let i=0;i<n;i++)await p.fill('#n'+i,names[i]);await s('names');await main();await s('rules');await main();await s('meet');await main();await s('question');
+const R=await p.evaluate(()=>T.S.g.clues.length);
+for(let r=0;r<R;r++){await p.waitForTimeout(400);await main();for(let i=0;i<n;i++){if(r==0&&i==0)await s('pass');await p.waitForTimeout(50);const c=await p.locator('#card').boundingBox();await p.mouse.move(c.x+99,c.y+99);await p.mouse.down();await p.waitForTimeout(950);const h=await p.evaluate(()=>{const g=T.S.g;return document.querySelector('.st').textContent.includes('spoken through')});if(r==0&&i<2||h&&r==1)await s(h?'HAUNT':'alive');await p.mouse.up();await p.locator('#done').click()}
+for(let i=0;i<n;i++){if(!r&&i<2)await s('speak');await p.waitForTimeout(380);await main()}await s('clue'+r);if(r<R-1){await p.waitForTimeout(360);await main()}}
+await main();await s('point');await main();await p.waitForTimeout(3000);await s('POINT');await p.waitForSelector('[data-act=acc]');await s('tally');
+const h=await p.evaluate(()=>T.S.g.haunted);if(n>4){await p.waitForTimeout(300);await p.locator(`[data-act=acc][data-i="${(h+1)%n}"]`).click();await s('wrong');await main();await s('point2');await main();await p.waitForSelector('[data-act=acc]',{timeout:9000});await p.waitForTimeout(400)}
+await p.locator(`[data-act=acc][data-i="${h}"]`).click();await s('dark');await p.waitForSelector('table');await s('reveal');await p.evaluate(()=>document.querySelector('#m').scrollTop=9999);await s('reveal2');await p.click('#mb');await s('menu');
+},vp);

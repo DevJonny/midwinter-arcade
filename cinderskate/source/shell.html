@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Cinderskate</title>
+<meta name="claude:search" content="A fast arcade game. You are an ember skating on a frozen lake at night, melting the ice behind you. Draw a loop and the piece inside breaks off and sinks with every hunter standing on it. Dark blue ice, black water, orange light. Keyboard, mouse, touch or gamepad.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/*FONTS*/
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#07101c;color:#eaf3fa;font:500 19px/1.35 Grenze,Georgia,serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+h1,.big{font-family:"Grenze Gotisch",Grenze,Georgia,serif;font-weight:700;line-height:.95}
+#hud{position:absolute;inset:0;pointer-events:none;transition:opacity .4s;text-shadow:0 1px 6px #04101ccc,0 0 2px #04101c}
+#hud>*{position:absolute}
+#score{left:26px;top:14px;font-size:54px}
+#best{right:26px;top:20px;text-align:right;font-size:20px}
+#sky{left:50%;top:10px;width:260px;margin-left:-130px;height:58px;overflow:visible}
+#heat{left:50%;bottom:20px;width:min(380px,60vw);height:12px;transform:translateX(-50%);background:#06101cb0;border-radius:7px;box-shadow:0 0 0 1.5px #b9d3e455}
+#heat i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,#ff4d12,#ffb03a);box-shadow:0 0 16px #ff7a2a;transform-origin:0 50%}
+#heat.low{animation:pulse .5s infinite alternate}@keyframes pulse{to{box-shadow:0 0 0 2px #ff6a2a,0 0 22px #ff5a1a}}
+#line{left:0;right:0;bottom:52px;text-align:center;font-size:27px;opacity:0;transition:opacity .3s}
+#line b{font-family:"Grenze Gotisch";font-size:36px;font-weight:700;color:#ffc58a;margin-right:.3em}
+.panel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;background:radial-gradient(ellipse at center,#040c18d9 0,#040c1899 45%,#040c1822 80%);transition:opacity .35s;text-shadow:0 1px 8px #04101c}
+.panel[hidden]{display:flex;opacity:0;pointer-events:none}
+h1{font-size:clamp(64px,13vw,150px);color:#ffd9ad;text-shadow:0 0 50px #ff6a1a99,0 2px 10px #000}
+.panel p{max-width:30em;font-size:23px;margin-top:12px}
+.keys{color:#b9d3e4;font-size:19px!important}
+button{margin-top:26px;font:700 32px/1 "Grenze Gotisch",Georgia,serif;color:#1a0d05;background:#ffab57;border:0;border-radius:10px;padding:13px 34px 16px;cursor:pointer;box-shadow:0 0 34px #ff7a2a88}
+button:hover,button:focus-visible{background:#ffc688;outline:3px solid #eaf3fa;outline-offset:3px}
+#ends .big{font-size:clamp(38px,6vw,68px);color:#ffd9ad}
+#ends .pts{font-size:clamp(74px,12vw,128px);margin:4px 0 0}
+#tally{color:#cfe1ee}
+@media(max-width:640px){#score{font-size:38px;left:14px}#best{right:14px;font-size:16px}#sky{width:120px;margin-left:-60px}.panel p{font-size:19px}#line{font-size:20px}}
+</style></head><body>
+<canvas id="ice"></canvas><canvas id="trees"></canvas><canvas id="fx"></canvas>
+<div id="hud"><div id="score" class="big">0</div>
+<svg id="sky" viewBox="-130 -52 260 58" aria-label="How much of the night has passed"><path d="M-116 0Q0-86 116 0" fill="none" stroke="#b9d3e4" stroke-opacity=".5" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/><path id="moon" d="M5-9A10 10 0 1 0 5 9A8 8 0 1 1 5-9" fill="#f3efda"/><circle cx="116" cy="0" r="5" fill="#ffab57"/></svg>
+<div id="best"></div><div id="line" role="status"></div><div id="heat" aria-label="Your warmth"><i></i></div></div>
+<div class="panel" id="title"><h1>Cinderskate</h1><p>You are the last warm thing on the lake, and the ice melts behind you. Skate a loop around whatever is hunting you, and the piece inside will sink.</p><p class="keys">Arrows or WASD to skate. Space to leap over water, which costs a little warmth.<br>P pauses, M mutes. A gamepad, mouse or finger works too.</p><button id="go">Skate</button></div>
+<div class="panel" id="ends" hidden><div class="big" id="why"></div><div class="big pts" id="pts"></div><p id="tally"></p><button id="again">Again</button><p class="keys">Space or Enter</p></div>
+<div class="panel" id="paused" hidden><div class="big" style="font-size:80px">Paused</div><p>Press P or click to carry on.</p></div>
+<script>
+/*SCRIPTS*/
+</script></body></html>

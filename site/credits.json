@@ -1,0 +1,194 @@
+[
+ {
+  "title": "Software",
+  "items": [
+   {
+    "name": "binjgb",
+    "by": "a Game Boy emulator by Ben Smith",
+    "terms": "MIT licence",
+    "licence": "site/licences/binjgb.txt",
+    "used": "Runs Second Post in the browser."
+   },
+   {
+    "name": ".NET runtime",
+    "by": ".NET Foundation and contributors",
+    "terms": "MIT licence",
+    "licence": "site/licences/dotnet.txt",
+    "used": "Runs Skerrylight in the browser."
+   },
+   {
+    "name": "Go standard library",
+    "by": "The Go Authors",
+    "terms": "BSD licence",
+    "licence": "git-dig/LICENSE-go.txt",
+    "used": "Inside the git dig download."
+   },
+   {
+    "name": "Astronomy Engine",
+    "by": "Don Cross",
+    "terms": "MIT licence, in full at the top of overhead.cs",
+    "used": "Tables for the Moon, Jupiter's moons and constellation regions in Overhead."
+   }
+  ]
+ },
+ {
+  "title": "Data in Overhead",
+  "items": [
+   {
+    "name": "HYG star database 4.1",
+    "by": "David Nash",
+    "terms": "Creative Commons BY-SA 4.0",
+    "used": "Cut down and repacked; the data block at the end of overhead.cs is under the same licence."
+   },
+   {
+    "name": "d3-celestial",
+    "by": "Olaf Frohn",
+    "terms": "BSD licence, in full at the top of overhead.cs",
+    "used": "Constellation lines and names, and the Milky Way."
+   },
+   {
+    "name": "GeoNames",
+    "by": "geonames.org",
+    "terms": "Creative Commons BY 4.0",
+    "used": "Places."
+   },
+   {
+    "name": "VSOP87D",
+    "by": "P. Bretagnon and G. Francou",
+    "terms": "Published by the Bureau des Longitudes",
+    "used": "Planets. The top of overhead.cs lists every source."
+   }
+  ]
+ },
+ {
+  "title": "Fonts",
+  "items": [
+   {
+    "name": "Limelight",
+    "by": "Sorkin Type Co",
+    "terms": "SIL Open Font Licence",
+    "licence": "site/fonts/OFL-limelight.txt",
+    "used": "Used in these pages."
+   },
+   {
+    "name": "Familjen Grotesk",
+    "by": "The Familjen Grotesk Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "site/fonts/OFL-familjen-grotesk.txt",
+    "used": "Used in these pages."
+   },
+   {
+    "name": "Elsie Swash Caps",
+    "by": "Alejandro Inler",
+    "terms": "SIL Open Font Licence",
+    "licence": "a-word-from-the-dead/source/fonts/OFL-elsie.txt",
+    "used": "Used in A Word from the Dead."
+   },
+   {
+    "name": "Old Standard TT",
+    "by": "The Old Standard Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "a-word-from-the-dead/source/fonts/OFL-old-standard.txt",
+    "used": "Used in A Word from the Dead."
+   },
+   {
+    "name": "Grenze",
+    "by": "The Grenze Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "cinderskate/source/fonts/OFL-grenze.txt",
+    "used": "Used in Cinderskate."
+   },
+   {
+    "name": "Grenze Gotisch",
+    "by": "The Grenze Gotisch Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "cinderskate/source/fonts/OFL-grenze-gotisch.txt",
+    "used": "Used in Cinderskate."
+   },
+   {
+    "name": "IM Fell",
+    "by": "Igino Marini",
+    "terms": "SIL Open Font Licence",
+    "licence": "here-be-liars/source/fonts/OFL-im-fell.txt",
+    "used": "Used in Here Be Liars."
+   },
+   {
+    "name": "Caveat",
+    "by": "The Caveat Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "here-be-liars/source/fonts/OFL-caveat.txt",
+    "used": "Used in Here Be Liars."
+   },
+   {
+    "name": "Alegreya",
+    "by": "The Alegreya Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "long-parish/fonts/OFL-alegreya.txt",
+    "used": "Used in The long parish."
+   },
+   {
+    "name": "Alegreya Sans",
+    "by": "The Alegreya Sans Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "long-parish/fonts/OFL-alegreya-sans.txt",
+    "used": "Used in The long parish."
+   },
+   {
+    "name": "League Gothic",
+    "by": "The League Gothic Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "morning-pot/source-SPOILERS/fonts/OFL-league-gothic.txt",
+    "used": "Used in The Morning Pot."
+   },
+   {
+    "name": "Rozha One",
+    "by": "Indian Type Foundry",
+    "terms": "SIL Open Font Licence",
+    "licence": "morning-pot/source-SPOILERS/fonts/OFL-rozha-one.txt",
+    "used": "Used in The Morning Pot."
+   },
+   {
+    "name": "Zilla Slab",
+    "by": "The Mozilla Foundation",
+    "terms": "SIL Open Font Licence",
+    "licence": "morning-pot/source-SPOILERS/fonts/OFL-zilla-slab.txt",
+    "used": "Used in The Morning Pot."
+   },
+   {
+    "name": "Figtree",
+    "by": "The Figtree Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "tantamount/source/fonts/OFL-figtree.txt",
+    "used": "Used in Tantamount."
+   },
+   {
+    "name": "Shrikhand",
+    "by": "Jonny Pinhorn",
+    "terms": "SIL Open Font Licence",
+    "licence": "tantamount/source/fonts/OFL-shrikhand.txt",
+    "used": "Used in Tantamount."
+   },
+   {
+    "name": "Schibsted Grotesk",
+    "by": "The Schibsted Grotesk Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "thrum/source/fonts/OFL-schibsted-grotesk.txt",
+    "used": "Used in Thrum."
+   },
+   {
+    "name": "Sometype Mono",
+    "by": "The Sometype Mono Project Authors",
+    "terms": "SIL Open Font Licence",
+    "licence": "thrum/source/fonts/OFL-sometype-mono.txt",
+    "used": "Used in Thrum."
+   },
+   {
+    "name": "Averia Serif Libre",
+    "by": "Dan Sayers",
+    "terms": "SIL Open Font Licence",
+    "licence": "underwinter/source/fonts/LICENSE",
+    "used": "Used in Underwinter."
+   }
+  ]
+ }
+]

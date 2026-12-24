@@ -1,0 +1,4 @@
+const fs=require('fs'),r=f=>fs.readFileSync(__dirname+'/'+f,'utf8'),b=f=>fs.readFileSync(__dirname+'/fonts/'+f).toString('base64');
+const fonts=[['Elsie Swash Caps',900,'normal','elsie-swash-caps-latin-900-normal'],['Elsie Swash Caps',400,'normal','elsie-swash-caps-latin-400-normal'],['Old Standard TT',400,'normal','old-standard-tt-latin-400-normal'],['Old Standard TT',700,'normal','old-standard-tt-latin-700-normal'],['Old Standard TT',400,'italic','old-standard-tt-latin-400-italic']]
+ .map(([n,w,s,f])=>`@font-face{font-family:"${n}";font-weight:${w};font-style:${s};src:url(data:font/woff2;base64,${b(f+'.woff2')}) format("woff2")}`).join('\n');
+fs.writeFileSync(__dirname+'/a-word-from-the-dead.html',r('shell.html').replace('/*FONTS*/',()=>fonts).replace('/*SCRIPTS*/',()=>['words.js','ghosts.js','lines.js','engine.js','scene.js','sound.js','app.js'].map(r).join('\n')));

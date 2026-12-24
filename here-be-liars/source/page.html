@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Here Be Liars</title>
+<meta name="claude:search" content="A deduction puzzle game about mapping an island from unreliable travellers. The player drags landmarks onto a hand-inked chart, works out how each traveller errs (swaps east and west, doubles distances, lies about the cove) and seals the finished map. There is a daily island, a twelve-island run that gets harder, and endless new ones. Similar to knights and knaves, logic grid and Einstein puzzles.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/*FONTS*/
+:root{color-scheme:light;--ink:#1f2a44;--red:#c8321f;--paper:#f3eee0;--desk:#17414a;--gold:#e2a72e;--tree:#e3ead0;--hill:#f0e2c8;--fell:'Fell','IM Fell DW Pica',Georgia,serif;--hand:'Caveat','Bradley Hand',cursive}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--desk);color:var(--paper);font:18px/1.35 var(--fell);display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:4px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px;padding:10px 24px 6px}
+h1{font:400 32px/1.05 'Fell SC',var(--fell);margin:0 8px 0 0}
+nav{display:flex;flex-wrap:wrap;gap:0 18px}
+nav button,.side button{min-height:44px;padding:0 2px;border-bottom:2px solid transparent}
+nav button[aria-pressed=true]{border-color:var(--gold)}
+.side{margin-left:auto;display:flex;gap:18px}
+nav button:hover,.side button:hover{color:#fff;border-color:#6fa3a3}
+#run{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:0 24px 6px;min-height:44px}
+#run button{width:36px;height:36px;border-radius:48% 52% 50% 50%/52% 48% 53% 47%;border:1.5px solid #5f9090;font-size:17px;color:#cfe0da}
+#run button[aria-pressed=true]{outline:2px solid var(--gold);outline-offset:2px}
+#run button:disabled{opacity:.4;cursor:default}
+#run .s1{background:#a5281a;border-color:#7e1c11;color:#fff}#run .s2{background:#d99a21;border-color:#9b6a0e;color:#2b1d02}
+#run p{margin:0 10px 0 0}#run .lv{width:auto;padding:0 14px;border-radius:18px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;padding:4px 24px 16px}
+#left{display:flex;flex-direction:column;min-height:0;gap:8px}
+#sheet{position:relative;flex:1;min-height:0;display:flex;justify-content:center}
+#map{display:block;height:100%;max-width:100%;aspect-ratio:960/850;filter:drop-shadow(0 10px 14px #0a242b);touch-action:none;user-select:none;-webkit-user-select:none}
+#map text{fill:var(--ink)}.sc{font-family:'Fell SC',var(--fell)}.it{font-family:var(--fell);font-style:italic}
+.coast{fill:none;stroke:var(--ink);stroke-width:3.4}.coast.thin{stroke-width:1.2}
+.grid path{fill:none;stroke:var(--ink);stroke-opacity:.34;stroke-dasharray:3 6}
+.tint circle{opacity:.42;transition:opacity 1.6s var(--d)}.won .tint circle{opacity:1}
+.road{fill:none;stroke:var(--red);stroke-width:3.4;stroke-dasharray:9 8;stroke-linecap:round}
+.roadm{fill:none;stroke:#fff;stroke-width:12;stroke-dasharray:1 1.1;stroke-dashoffset:1.05}.won .roadm{stroke-dashoffset:0;transition:stroke-dashoffset .8s var(--d)}
+.cell{fill:transparent;cursor:pointer}.cell:hover{fill:#1f2a4418}.holding .cell:hover{fill:#e2a72e66}.cell.cur{stroke:var(--gold);stroke-width:4}
+.shade{pointer-events:none}.lm{pointer-events:none}.lm .halo{fill:#f7f3e6;fill-opacity:.86}.lm.sel .halo{fill:#f6d58a;fill-opacity:1}.lm.lit .halo{fill:#cfe0f5;fill-opacity:1}.lm.bad .halo{fill:#f6b9ae;fill-opacity:1}
+.lm text{font:400 21px 'Fell SC',var(--fell);text-anchor:middle;paint-order:stroke;stroke:#f7f3e6;stroke-width:5px;stroke-linejoin:round}
+.note{pointer-events:none;opacity:.8}
+.fresh .coast{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.5s ease-in-out forwards}.fresh .glyphs>g,.fresh .grid{opacity:0;animation:show .3s var(--d,1.3s) forwards}
+.pop{animation:pop .22s ease-out}
+.wonship{} .won .ship>g{animation:sail 5s ease-in-out infinite alternate}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes show{to{opacity:1}}@keyframes pop{from{transform:scale(1.35);opacity:.3}}@keyframes sail{from{transform:translateX(-9px) rotate(-2deg)}to{transform:translateX(9px) rotate(2deg)}}
+#seal{pointer-events:none}.stamp{animation:stamp .45s 2.4s cubic-bezier(.3,0,.6,1) backwards}@keyframes stamp{from{transform:scale(2.6);opacity:0}}
+#say{min-height:46px;margin:0;text-align:center;font-size:18px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 14px}
+.key{display:inline-block;width:22px;height:14px;margin-right:5px;vertical-align:-1px;border-radius:2px}
+.key.a{background:repeating-linear-gradient(45deg,#7ba1dd 0 3px,#dfe8f5 3px 7px)}.key.b{background:repeating-linear-gradient(-45deg,#e07a6b 0 3px,#f8e3dd 3px 7px)}
+#desk{flex:1;min-height:0;display:flex;gap:12px}
+#lms{display:flex;flex-direction:column;flex:0 0 84px;gap:7px}
+#lms button{flex:none;background:var(--paper);color:var(--ink);border-radius:3px;padding:3px 0 4px;font-size:15px;line-height:1.1;box-shadow:0 3px 5px #0a242b;touch-action:none;user-select:none;-webkit-user-select:none}
+#lms svg{display:block;height:clamp(28px,5vh,60px);margin:0 auto;pointer-events:none}
+#lms .used{background:#7f9d9a;box-shadow:none}#lms .used svg{opacity:.35}
+#lms [aria-pressed=true]{background:#f6d58a;transform:translateX(5px)}
+#acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#acts button{border:1.5px solid #6fa3a3;border-radius:4px;padding:0 12px;min-height:44px}#acts button:hover{background:#235661}
+#acts [aria-pressed=true]{background:var(--paper);color:var(--ink)}
+#acts #done{background:var(--red);border-color:var(--red);color:#fff}#acts #done:hover{background:#dd402b}
+#right{overflow:auto;padding:0 8px 10px 4px;scrollbar-color:#5f9090 transparent}
+#abroad{margin:0 0 12px}#abroad h2{font:400 20px/1.2 var(--fell);margin:0 0 6px}
+#abroad dl{margin:0;columns:2;column-gap:20px;font-size:16px;line-height:1.25}#abroad div{break-inside:avoid;padding:2px 0}
+#abroad dt{display:inline;font:700 20px/1 var(--hand);color:#ffd27a}#abroad dd{display:inline;margin:0 0 0 5px;color:#dbe8e3}
+#folk{display:grid;grid-template-columns:repeat(auto-fit,minmax(275px,1fr));gap:14px 14px}
+.who{background:var(--paper);color:var(--ink);box-shadow:0 4px 8px #0a242b;padding:0 12px 10px 0;display:grid;grid-template-columns:78px minmax(0,1fr);align-content:start;border-radius:2px}
+.who:nth-child(odd){transform:rotate(-.35deg)}.who:nth-child(even){transform:rotate(.3deg)}
+.who>svg{width:78px;display:block;border-radius:2px 0 4px 0}
+.who h3{font:400 21px/1.1 'Fell SC',var(--fell);margin:0;padding:9px 0 0 12px}.who h3 small{display:block;font:italic 16px/1.2 var(--fell);color:#4b5670}
+.said{grid-column:1/-1;list-style:none;margin:6px 0 0;padding:0 0 0 6px}
+.said button{width:100%;text-align:left;padding:5px 26px 5px 6px;position:relative;border-radius:3px;font-size:18px;line-height:1.3}
+.said button:hover,.said .on{background:#dfe6ea}
+.no{margin-right:5px}.said ins{margin-right:3px}.said s{white-space:nowrap;text-decoration:line-through 2px var(--red);opacity:.6}.said ins,.no{font:700 23px/.8 var(--hand);color:var(--red);text-decoration:none}.said .false{text-decoration:line-through 1.5px #c8321faa}
+.tick{position:absolute;right:4px;top:2px;font:700 27px/1 var(--hand)}.tick.y{color:#2456a8}.tick.n{color:var(--red)}
+.chips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 2px;margin:5px 0 0 6px;border-top:1px dashed #1f2a4466;padding-top:4px}
+.chips button{font:600 19px/1 var(--hand);padding:7px 7px 8px;min-height:34px;border:2px solid transparent;border-radius:52% 48% 50% 50%/60% 55% 60% 52%}
+.chips button:hover{background:#dfe6ea}.chips .yes{border-color:var(--red);color:var(--red)}.chips .nope{text-decoration:line-through 2px;color:#6b7286}.chips .taken{color:#6b7286}
+.owns{grid-column:1/-1;font:600 22px/1.1 var(--hand);color:var(--red);margin:6px 0 0 12px}
+.who.lit{box-shadow:0 0 0 4px var(--gold)}
+dialog{background:var(--paper);color:var(--ink);border:0;max-width:600px;width:calc(100% - 32px);padding:22px 28px;border-radius:3px;box-shadow:0 20px 60px #04161b}dialog::backdrop{background:#0a242bcc}
+dialog h2{font:400 30px/1.05 'Fell SC',var(--fell);margin:0 0 8px}dialog p{margin:0 0 10px}dialog button{background:var(--red);color:#fff;padding:0 18px;min-height:44px;border-radius:4px}
+#ghost{position:fixed;width:84px;pointer-events:none;z-index:9;margin:-50px 0 0 -42px;display:none}
+@media(max-width:1000px){html,body{height:auto}main{display:block;padding:4px 16px 24px}header,#run{padding-inline:16px}#desk{position:sticky;top:0;z-index:2;background:var(--desk);padding-bottom:4px;flex-direction:column;gap:6px}#lms{order:2;flex:none;flex-direction:row;justify-content:center}#lms button{flex:1 1 0;max-width:84px}#lms svg{height:36px}#left{display:contents}#map{height:auto;width:100%;max-width:calc(50vh*960/850);margin:auto}#right{overflow:visible;padding:14px 0}}
+@media(max-width:560px){#abroad dl{columns:1}h1{font-size:28px}.side{margin-left:0}#lms button{font-size:13px}#lms svg{height:32px}.chips button{min-height:44px}#run button{width:40px;height:40px}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important;transition-delay:0s!important}}
+</style>
+</head>
+<body>
+<header><h1>Here Be Liars</h1>
+<nav aria-label="Islands"><button id="m-day">Today’s island</button><button id="m-run">The commission</button><button id="m-new">Uncharted</button></nav>
+<div class="side"><button id="snd" aria-pressed="true">Sound on</button><button id="how">How to play</button></div></header>
+<div id="run"></div>
+<main><section id="left" aria-label="The chart"><div id="desk"><div id="lms"></div><div id="sheet"><svg id="map" viewBox="0 0 960 850" preserveAspectRatio="xMidYMin" tabindex="0" role="application" aria-label="Chart of the island. Pick a landmark with the number keys, move with the arrow keys, place with Enter."></svg></div></div>
+<p id="say" aria-live="polite"></p>
+<div id="acts"><button id="pencil" aria-pressed="false" title="Pencil in several possible squares (P)">Pencil</button><button id="undo" title="Undo (Z)">Undo</button><button id="clear">Clear</button><button id="hint">Hint</button><button id="done">Seal the chart</button></div></section>
+<section id="right" aria-label="The travellers"><div id="abroad"></div><div id="folk"></div></section></main>
+<svg id="ghost" viewBox="-50 -58 100 108"></svg>
+<dialog id="help"><h2>Draw an island you’ve never seen</h2>
+<p>Travellers have come to your desk to tell you where everything stands. Most of them are wrong, but each is wrong in <em>one consistent way</em>, in everything they say.</p>
+<p><b>Place the landmarks.</b> Drag them onto the chart, or click one and then a square. No two share a square, and the Cove and the Lighthouse are always on the shore, which means a side of their square meets the sea.</p>
+<p><b>Judge the travellers.</b> Under each one are the faults they might have. Click a fault to try it on, and their words are corrected in red. Click again to strike it out, and again to clear it. No two travellers have the same fault.</p>
+<p><b>Compare.</b> Point at a statement to see which squares it allows. Once its landmarks are placed it gets a tick or a cross. The Pencil marks squares you’re not sure of.</p>
+<p>Every island has exactly one answer, and you never need to guess: suppose one thing about one traveller, follow it, and see whether it breaks.</p>
+<button id="ok">To the desk</button></dialog>
+<script>
+/*ENGINE*/
+</script>
+<script>
+/*ART*/
+</script>
+<script>
+{
+const SEEDS = /*SEEDS*/;
+const $ = id => document.getElementById(id), clone = o => JSON.parse(JSON.stringify(o));
+const store = (() => { let d = {}; try { d = JSON.parse(localStorage.getItem('herebeliars') || '{}'); } catch {} d.seals ||= {}; d.games ||= {}; return d; })();
+const save = () => { try { const k = Object.keys(store.games).filter(x => !x.startsWith('run')); if (k.length > 60) k.slice(0, k.length - 60).forEach(x => delete store.games[x]); localStorage.setItem('herebeliars', JSON.stringify(store)); } catch {} };
+const TERR = ['in open meadow', 'in the forest', 'up in the hills', 'out in the marsh'];
+const CONFESS = { honest: 'I did say.', mirror: 'East is the hand I write with. Isn’t it?', double: 'It felt that far. I had a bag.', cove: 'What cove? I never said cove.', upside: 'So the pointy end goes at the top.', names: 'I knew it was one or the other.', short: 'You don’t count the first one, surely?', quarter: 'I do keep my compass next to my knife.', liar: 'I’ve never been there in my life.' };
+let P, G, key, undo = [], sel = null, pencil = false, hover = null, pin = null, cursor = null, truths, steps, msg = null, badL = null, litT = null, fresh = false, t0 = Date.now();
+
+// ---------- sound ----------
+let ac; const loud = () => store.mute !== true;
+function scratch(len = .09, f = 3200, g = .05) { if (!loud()) return; try { ac ||= new (window.AudioContext || webkitAudioContext)(); ac.resume(); const n = ac.sampleRate * len | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) * (.5 + .5 * Math.sin(i / n * 19)); const s = ac.createBufferSource(), q = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = b; q.type = 'bandpass'; q.frequency.value = f; q.Q.value = .8; v.gain.value = g * 3; s.connect(q).connect(v).connect(ac.destination); s.start(); } catch {} }
+function thump(when = 0) { if (!loud()) return; try { ac ||= new (window.AudioContext || webkitAudioContext)(); const t = ac.currentTime + when, o = ac.createOscillator(), v = ac.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + .18); v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(.5, t + .01); v.gain.exponentialRampToValueAtTime(.0001, t + .3); o.connect(v).connect(ac.destination); o.start(t); o.stop(t + .32); [392, 494, 587, 784].forEach((f, i) => { const o = ac.createOscillator(), v = ac.createGain(), s = t + .25 + i * .11; o.type = 'triangle'; o.frequency.value = f; v.gain.setValueAtTime(.0001, s); v.gain.exponentialRampToValueAtTime(.09, s + .02); v.gain.exponentialRampToValueAtTime(.0001, s + .9); o.connect(v).connect(ac.destination); o.start(s); o.stop(s + 1); }); } catch {} }
+
+// ---------- opening an island ----------
+const now = new Date(), dayNo = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 11, 24)) / 864e5);
+const xmas = now.getMonth() === 11 && now.getDate() === 25;
+const PRE = ['Tol', 'Skar', 'Mor', 'Pen', 'Gul', 'Vens', 'Har', 'Kel', 'Wrath', 'Os', 'Brack', 'Lun', 'Fen', 'Dun', 'Cor'], SUF = ['garrow', 'vey', 'na', 'moor', 'holm', 'wick', 'drath', 'low', 'mere', 'say', 'rick', 'thorn'];
+const PEOPLE = Object.keys(CAST).filter(k => k !== 'nicholas');
+function open(kind, n, drawIn = true) {
+  let seed, spec;
+  if (kind === 'day') { const d = Math.max(0, n), at = d % SEEDS.day.length; spec = WEEK[(3 + at) % 7]; seed = 50000000 + at * 5000 + SEEDS.day[at]; key = 'day' + d; }
+  if (kind === 'run') { spec = LEVELS[n]; seed = SEEDS.run[n]; key = 'run' + n; }
+  if (kind === 'new') { spec = WEEK[[1, 4, 6][n.level]]; seed = n.seed; key = 'new' + n.level + '-' + seed; }
+  P = makePuzzle(seed, spec); P.kind = kind; P.n = n;
+  const r = rngFrom(seed + 77);
+  P.name = 'Isle of ' + (kind === 'day' && xmas ? 'Yule' : r.pick(PRE) + r.pick(SUF)); P.cast = r.shuffle(PEOPLE).slice(0, P.said.length);
+  if (kind === 'day' && xmas) P.cast[0] = 'nicholas';
+  G = store.games[key] ||= { pos: {}, notes: {}, pick: {}, out: {}, hints: 0, ms: 0, seen: {} };
+  truths = P.truth; steps = reason(P, 3, true).steps;
+  store.last = { kind, n }; if (kind === 'new') store.lastNew = n; save();
+  undo = []; sel = hover = pin = cursor = msg = badL = litT = null; pencil = false; t0 = Date.now(); fresh = drawIn && !G.done;
+  $('map').innerHTML = `<g id="chart">${drawChart(P, P.name)}</g><g id="over"></g><g id="cells">${P.cells.map((c, i) => `<rect class="cell" data-c="${i}" x="${OX + c.x * CELL}" y="${OY + c.y * CELL}" width="${CELL}" height="${CELL}"/>`).join('')}</g><g id="things"></g><g id="seal"></g>`;
+  $('map').classList.toggle('fresh', fresh);
+  draw();
+}
+const act = f => { if (G.done) return; undo.push(clone({ pos: G.pos, notes: G.notes, pick: G.pick, out: G.out })); if (undo.length > 200) undo.shift(); msg = badL = litT = null; f(); G.ms += Math.min(Date.now() - t0, 12e4); t0 = Date.now(); save(); draw(); };
+const nameL = l => LANDMARKS[l], who = t => CAST[P.cast[t]][0], fname = f => f === 'names' ? `${nameL(P.pair[0])} for ${nameL(P.pair[1])}` : FAULTS[f].name;
+const gist = f => f === 'names' ? `Says ${nameL(P.pair[0])} for ${nameL(P.pair[1])}, and ${nameL(P.pair[1])} for ${nameL(P.pair[0])}.` : FAULTS[f].gist;
+
+// ---------- what they say ----------
+const NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const TAP = matchMedia('(hover: none)').matches, L = l => ({ l }), Dn = d => ({ d }), N = n => ({ n });
+function words(s, v) {
+  const is = l => l === 4 ? ' are ' : ' is ', lg = n => n === 1 ? ' league ' : ' leagues ';
+  if (s.k === 'land') return ['The ', L(s.a), v ? s.a === 4 ? ' stand ' : ' stands ' : is(s.a), TERR[s.t], '.'];
+  if (s.k === 'shore') return s.yes ? ['The ', L(s.a), is(s.a) + 'on the shore, by the sea.'] : ['The ', L(s.a), is(s.a) + 'inland, not on the shore.'];
+  if (s.k === 'dir') return ['The ', L(s.a), is(s.a) + 'further ', Dn(s.d), ' than the ', L(s.b), '.'];
+  if (s.k === 'dist') return v ? ['It’s ', N(s.n), lg(s.n) + 'on foot from the ', L(s.a), ' to the ', L(s.b), '.'] : ['The ', L(s.a), ' and the ', L(s.b), ' are ', N(s.n), lg(s.n) + 'apart on foot.'];
+  const [[n, d], two] = s.v;
+  if (!two) return v ? ['From the ', L(s.a), ', go ', N(n), lg(n) + 'due ', Dn(d), ' to the ', L(s.b), '.'] : ['The ', L(s.b), is(s.b), N(n), lg(n) + 'due ', Dn(d), ' of the ', L(s.a), '.'];
+  return v ? ['From the ', L(s.a), ', go ', N(n), lg(n), Dn(d), ' and ', N(two[0]), ' ', Dn(two[1]), ' to the ', L(s.b), '.'] : ['The ', L(s.b), is(s.b), N(n), lg(n), Dn(d), ' and ', N(two[0]), ' ', Dn(two[1]), ' of the ', L(s.a), '.'];
+}
+function speech(s, f, v) {
+  const m = f ? meaning(s, f, P.pair) : s, a = words(s, v), b = words(m, v).filter(x => typeof x === 'object'); let i = 0;
+  const show = x => x.l != null ? nameL(x.l) : x.d != null ? DIRS[x.d] : NUM[x.n] || (x.n < 1 ? 'half a' : NUM[x.n - .5] + ' and a half');
+  const h = a.map(x => { if (typeof x === 'string') return x; const y = b[i++], p = show(x), q = show(y); return p === q ? p : `<s>${p}</s> <ins>${q}</ins>`; }).join('');
+  return m.neg ? `<span class="no">Not so!</span> <span class="false">${h}</span>` : h;
+}
+const spot = l => G.pos[l] == null ? -1 : G.pos[l];
+function fits(s, f) { const m = meaning(s, f, P.pair), a = spot(m.a), b = m.b == null ? 0 : spot(m.b); return a < 0 || b < 0 ? null : holds(m, P.cells, a, b); }
+// squares a single statement leaves for each landmark in it, given what is placed and pencilled
+function allowed(t, s) {
+  const m = meaning(s, G.pick[t] || 'honest', P.pair), all = P.cells.map((_, i) => i);
+  const dom = l => spot(l) >= 0 ? [spot(l)] : (G.notes[l] || []).length ? G.notes[l] : all.filter(i => (l !== COVE && l !== LIGHT || P.cells[i].shore) && !Object.values(G.pos).includes(i));
+  const A = dom(m.a); if (m.b == null) return [{ l: m.a, was: A, ok: A.filter(i => holds(m, P.cells, i, 0)) }];
+  const B = dom(m.b), pair = (i, j) => i !== j && holds(m, P.cells, i, j);
+  return [{ l: m.a, was: A, ok: A.filter(i => B.some(j => pair(i, j))) }, { l: m.b, was: B, ok: B.filter(j => A.some(i => pair(i, j))) }];
+}
+
+// ---------- drawing ----------
+function coach() {
+  if (G.done) return '';
+  if (P.kind === 'run' && P.n === 0) {
+    if (!Object.keys(G.pick).length && !Object.keys(G.pos).length) return 'One of these two is honest. The other says east for west. Click a fault under a traveller to try it on.';
+    if (!Object.keys(G.pos).length) return `Their words are corrected to match. Now ${TAP ? 'tap' : 'point at'} a statement to see which squares it allows, and drag a landmark there.`;
+    return 'If a cross appears, something you’ve supposed is wrong. Click things back and forth until every statement has a tick.';
+  }
+  return sel != null ? pencil ? `Click squares to pencil in the ${nameL(sel)}.` : `Click a square for the ${nameL(sel)}.` : `${TAP ? 'Tap' : 'Point at'} a statement to see which squares it allows.`;
+}
+function draw() {
+  const live = pin || hover, map = $('map');
+  map.classList.toggle('won', !!G.done); map.classList.toggle('holding', sel != null && !G.done);
+  // travellers
+  $('folk').innerHTML = P.said.map((list, t) => { const c = CAST[P.cast[t]], f = G.pick[t]; return `<article class="who${litT === t ? ' lit' : ''}">${portrait(P.cast[t])}<h3>${c[0]}<small>${c[1]}</small></h3><ul class="said">${list.map((s, i) => { const k = f ? fits(s, f) : null; return `<li><button data-s="${t},${i}" class="${live && live[0] === t && live[1] === i ? 'on' : ''}" aria-pressed="${!!pin && pin[0] === t && pin[1] === i}">${speech(s, f, (P.seed + t + i) % 2)}${k === null ? '' : k ? '<span class="tick y" aria-label="fits">✓</span>' : '<span class="tick n" aria-label="doesn’t fit">✗</span>'}</button></li>`; }).join('')}</ul>${G.done ? `<p class="owns">“${CONFESS[truths[t]]}”</p>` : ''}<div class="chips">${P.faults.map(x => { const y = f === x, no = (G.out[t] || []).includes(x), taken = !y && !no && Object.entries(G.pick).some(([o, q]) => +o !== t && q === x); return G.done && !y ? '' : `<button data-f="${t},${x}" title="${gist(x)}" aria-pressed="${y}" class="${y ? 'yes' : no ? 'nope' : taken ? 'taken' : ''}">${fname(x)}</button>`; }).join('')}</div></article>`; }).join('');
+  // tray
+  $('lms').innerHTML = P.lms.map(l => `<button data-l="${l}" class="${spot(l) >= 0 ? 'used' : ''}" aria-pressed="${sel === l}"><svg viewBox="-50 -58 100 108">${icon(l)}</svg>${nameL(l)}</button>`).join('');
+  $('pencil').setAttribute('aria-pressed', pencil); $('acts').style.display = G.done ? 'none' : '';
+  // landmarks and pencil notes
+  const mine = live ? (m => [m.a, m.b])(meaning(P.said[live[0]][live[1]], G.pick[live[0]] || 'honest', P.pair)) : [];
+  $('things').innerHTML = P.lms.map(l => { const i = spot(l); if (i < 0) return (G.notes[l] || []).map(i => { const c = P.cells[i], k = P.lms.indexOf(l); return `<g class="note" transform="translate(${cx(c) - 33 + k % 4 * 22} ${cy(c) + (k > 3 ? 16 : -12)}) scale(${sel === l ? .4 : .32})">${icon(l)}</g>`; }).join(''); const c = P.cells[i]; return `<g class="lm${sel === l ? ' sel' : ''}${mine.includes(l) ? ' lit' : ''}${badL === l ? ' bad' : ''}" transform="translate(${cx(c)} ${cy(c) - 6})"><g class="${lastL === l ? 'pop' : ''}"><circle class="halo" r="40" cy="-4"/><g transform="scale(.94)">${icon(l)}</g><text y="48">${nameL(l)}</text></g></g>`; }).join(''); lastL = null;
+  document.querySelectorAll('.cell').forEach(e => e.classList.toggle('cur', +e.dataset.c === cursor));
+  // what the chosen statement allows
+  let over = '', cap = '';
+  if (live && !G.done) {
+    const [t, i] = live, res = allowed(t, P.said[t][i]), f = G.pick[t], miss = res.some(x => !x.ok.length);
+    res.forEach((x, k) => { if (spot(x.l) < 0 && x.ok.length < x.was.length || spot(x.l) < 0 && x.was.length < P.cells.length) over += x.ok.map(j => { const c = P.cells[j]; return `<rect class="shade" x="${OX + c.x * CELL + 3}" y="${OY + c.y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" fill="url(#h${'ab'[k]})"/>`; }).join(''); });
+    const open = res.map((x, k) => [x, k]).filter(([x]) => spot(x.l) < 0);
+    const lead = f ? f === 'honest' ? `If ${who(t)} is honest` : `With ${who(t)} corrected` : `Taking ${who(t)} at their word`;
+    cap = miss ? open.length ? `${lead}, no square is left for the ${nameL(open[0][0].l)}.` : `${lead}, this doesn’t fit your chart.` : !open.length ? `${lead}, this fits your chart.` : `<span>${lead}:</span>` + open.map(([x, k]) => `<span><i class="key ${'ab'[k]}"></i>${nameL(x.l)}, ${x.ok.length === 1 ? 'one square' : (NUM[x.ok.length] || x.ok.length) + ' squares'}</span>`).join('');
+  }
+  $('over').innerHTML = over;
+  if (G.done) won(); else { $('seal').innerHTML = ''; $('say').innerHTML = cap || msg || coach(); }
+  // the shelf of islands
+  $('m-day').setAttribute('aria-pressed', P.kind === 'day'); $('m-run').setAttribute('aria-pressed', P.kind === 'run'); $('m-new').setAttribute('aria-pressed', P.kind === 'new');
+  const got = i => store.seals['run' + i] || 0, reach = (() => { let i = 0; while (i < LEVELS.length && got(i)) i++; return i; })();
+  $('run').innerHTML = P.kind === 'run' ? `<p>Twelve islands for the Admiralty, each harder than the last.</p>` + LEVELS.map((_, i) => `<button data-run="${i}" class="s${got(i)}" aria-pressed="${P.n === i}" aria-label="Island ${i + 1}${got(i) ? ', sealed' : ''}" ${i > reach ? 'disabled' : ''}>${i + 1}</button>`).join('')
+    : P.kind === 'day' ? `<p>${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}. Mondays are gentle and Sundays are treacherous.</p>`
+    : `<p>A new island every time:</p>` + ['Gentle', 'Tricky', 'Treacherous'].map((x, i) => `<button class="lv" data-new="${i}" aria-pressed="${P.n.level === i}">${x}</button>`).join('');
+  $('snd').textContent = loud() ? 'Sound on' : 'Sound off'; $('snd').setAttribute('aria-pressed', loud());
+}
+let lastL = null;
+function abroad() {
+  const seen = new Set(); if (P.kind === 'run') for (let i = 0; i < P.n; i++) LEVELS[i].faults.forEach(f => seen.add(f));
+  const spare = P.faults.length - P.said.length;
+  $('abroad').innerHTML = `<h2>${['', '', 'Two', 'Three', 'Four', 'Five'][P.said.length]} travellers, each with a different one of these.${spare ? ` ${spare === 1 ? 'One is' : 'Two are'} nobody’s.` : ''}</h2><dl>${P.faults.map(f => `<div><dt>${fname(f)}</dt> <dd>${gist(f)}${P.kind === 'run' && P.n && !seen.has(f) ? ' (New.)' : ''}</dd></div>`).join('')}</dl>`;
+}
+function won() {
+  const gold = !G.hints, c = gold ? ['#e8b23a', '#a87310', '#6b4705'] : ['#b52c1c', '#7e1c11', '#4d0f08'];
+  if (!$('seal').innerHTML) $('seal').innerHTML = `<g transform="translate(${P.sealAt})"><g class="${G.stale ? '' : 'stamp'}"><path d="M0-62Q22-66 34-52 56-48 58-26 70-6 60 14 60 40 38 48 20 66-2 60-26 66-38 48-62 38-58 14-70-8-56-28-52-52-30-52-18-66 0-62Z" fill="${c[0]}" stroke="${c[1]}" stroke-width="3"/><circle r="42" fill="none" stroke="${c[1]}" stroke-width="3"/><g transform="scale(.36)" >${rose().replace(/<text.*/, '')}</g></g></g>`;
+  const s = Math.round(G.ms / 1000), time = s < 90 ? s < 60 ? 'under a minute' : 'about a minute' : Math.round(s / 60) + (Math.round(s / 60) === 1 ? ' minute' : ' minutes');
+  const nobody = P.kind === 'run' && P.n === 11 ? ' And not one honest soul among them.' : '';
+  $('say').innerHTML = `<span>${P.name} is charted in ${time}, ${gold ? 'without a hint' : `with ${G.hints} hint${G.hints > 1 ? 's' : ''}`}.${nobody}</span><button id="next" style="background:var(--red);color:#fff;border-radius:4px;padding:0 16px;min-height:44px">${P.kind === 'run' ? P.n < 11 ? 'Next island' : 'Sail somewhere uncharted' : P.kind === 'day' ? 'On with the commission' : 'Another'}</button><button id="copy" style="border:1.5px solid #6fa3a3;border-radius:4px;padding:0 14px;min-height:44px">Copy result</button>`;
+}
+
+// ---------- doing things ----------
+function put(l, i) { act(() => { for (const k in G.pos) if (G.pos[k] === i) delete G.pos[k]; G.pos[l] = i; delete G.notes[l]; lastL = l; sel = null; }); scratch(.16, 2600); }
+function clickCell(i) {
+  if (G.done) return; cursor = null;
+  const here = P.lms.find(l => spot(l) === i);
+  if (sel != null && pencil) { act(() => { delete G.pos[sel]; const n = new Set(G.notes[sel] || []); n.has(i) ? n.delete(i) : n.add(i); G.notes[sel] = [...n]; }); return scratch(.05, 4200, .03); }
+  if (sel != null && here === sel) { act(() => { delete G.pos[sel]; sel = null; }); return scratch(.06, 1500); }
+  if (sel != null) return put(sel, i);
+  if (here != null) { sel = here; draw(); }
+}
+function judge(t, f) {
+  act(() => { const o = G.out[t] ||= []; if (G.pick[t] === f) { delete G.pick[t]; o.push(f); } else if (o.includes(f)) G.out[t] = o.filter(x => x !== f); else G.pick[t] = f; });
+  scratch(.12, 3000);
+}
+const an = f => ({ honest: 'is honest', mirror: 'says east for west', double: 'doubles distances', cove: 'is shielding the Cove', upside: 'has the map upside down', names: `mixes up the ${nameL(P.pair[0])} and the ${nameL(P.pair[1])}`, short: 'counts a league short', quarter: 'has a bent compass', liar: 'lies about everything' })[f];
+function hint() {
+  if (G.done) return;
+  const fault = t => P.faults[t], wrongL = P.lms.find((l, k) => spot(l) >= 0 && spot(l) !== P.at[k]), wrongT = truths.findIndex((f, t) => G.pick[t] && G.pick[t] !== f || (G.out[t] || []).includes(f));
+  const say = (m, l, t) => { G.hints++; msg = m; badL = l ?? null; litT = t ?? null; save(); draw(); if (t != null) document.querySelectorAll('.who')[t].scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  if (wrongT >= 0) return say(G.pick[wrongT] && G.pick[wrongT] !== truths[wrongT] ? `${who(wrongT)}’s trouble is something else. Compare what they say with the others.` : `You’ve struck out something that’s true of ${who(wrongT)}.`, null, wrongT);
+  if (wrongL != null) return say(`The ${nameL(wrongL)} isn’t where you’ve put it.`, wrongL);
+  const why = w => w.l != null ? `there’s nowhere left for the ${nameL(P.lms[w.l])}` : `there’s no fault left that fits ${who(w.t)}`;
+  for (const [k, s] of steps.entries()) {
+    if (s.k === 'not') { const f = fault(s.f); if (G.pick[s.t] || (G.out[s.t] || []).includes(f) || Object.values(G.pick).includes(f)) continue; act(() => (G.out[s.t] ||= []).push(f)); return say(`Suppose ${who(s.t)} ${an(f)}. Follow ${s.rule === 1 ? 'their words' : 'that through everyone'} and ${why(s.why)}. So that’s struck out.`, null, s.t); }
+    if (s.k === 'fault') { if (G.pick[s.t]) continue; act(() => { G.pick[s.t] = fault(s.f); }); return say(`Nothing else is left for ${who(s.t)}, who ${an(fault(s.f))}.`, null, s.t); }
+    if (s.k === 'place') { const l = P.lms[s.l]; if (spot(l) >= 0) continue; act(() => { for (const q in G.pos) if (G.pos[q] === s.i) delete G.pos[q]; G.pos[l] = s.i; delete G.notes[l]; lastL = l; }); return say(`What you know so far leaves one square for the ${nameL(l)}.`); }
+    if (s.k === 'nocell' && !G.seen[k]) { G.seen[k] = 1; const c = P.cells[s.i]; cursor = s.i; return say(`Suppose the ${nameL(P.lms[s.l])} stood on the outlined square. Then ${why(s.why)}. So it doesn’t.`); }
+  }
+  msg = 'You have everything you need. Seal it!'; draw();
+}
+function seal() {
+  if (G.done) return;
+  const need = P.lms.filter(l => spot(l) < 0), un = truths.map((_, t) => t).filter(t => !G.pick[t]);
+  const list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0];
+  msg = badL = litT = null;
+  if (need.length) msg = `The chart still needs the ${list(need.map(nameL))}.`;
+  else if (un.length) { msg = `You haven’t judged ${list(un.map(who))} yet.`; litT = un[0]; }
+  else {
+    const dup = truths.findIndex((_, t) => truths.some((_, o) => o < t && G.pick[o] === G.pick[t])), x = P.said.findIndex((l, t) => l.some(s => !fits(s, G.pick[t])));
+    if (dup >= 0) { msg = 'Two travellers can’t have the same fault.'; litT = dup; }
+    else if (x >= 0) { msg = `Even corrected, ${who(x)} doesn’t agree with this chart.`; litT = x; }
+    else {
+      const shore = P.lms.find(l => (l === COVE || l === LIGHT) && !P.cells[spot(l)].shore);
+      if (shore != null) { msg = `The ${nameL(shore)} has to be on the shore.`; badL = shore; }
+      else { G.ms += Math.min(Date.now() - t0, 12e4); G.done = true; sel = pin = hover = null; store.seals[key] = Math.max(store.seals[key] || 0, G.hints ? 1 : 2); save(); draw(); thump(2.8); G.stale = true; save(); return; }
+    }
+  }
+  draw();
+}
+function uncharted(level) {
+  $('say').textContent = 'Sailing…';
+  let s = Math.random() * 2e9 | 0; const spec = WEEK[[1, 4, 6][level]];
+  (function look() { const end = Date.now() + 40; while (Date.now() < end) { const p = makePuzzle(++s, spec); if (p && p.echo) return go('new', { level, seed: s }); } setTimeout(look); })();
+}
+function go(kind, n) { open(kind, n); abroad(); $('right').scrollTop = 0; }
+const nextRun = () => { let i = 0; while (i < 11 && store.seals['run' + i]) i++; return i; };
+const undoIt = () => { const u = undo.pop(); if (u && !G.done) { Object.assign(G, u); msg = badL = litT = null; save(); draw(); scratch(.05, 1500); } };
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.f) { const [t, f] = d.f.split(','); if (!G.done) judge(+t, f); }
+  else if (d.s) { const v = d.s.split(',').map(Number); pin = pin && pin + '' === v + '' ? null : v; hover = null; draw(); }
+  else if (d.run) go('run', +d.run); else if (d.new) uncharted(+d.new);
+  else if (b.id === 'm-day') go('day', dayNo); else if (b.id === 'm-run') go('run', nextRun());
+  else if (b.id === 'm-new') { const l = store.lastNew; l ? go('new', l) : uncharted(0); }
+  else if (b.id === 'snd') { store.mute = loud(); save(); draw(); scratch(); }
+  else if (b.id === 'how') $('help').showModal(); else if (b.id === 'ok') $('help').close();
+  else if (b.id === 'pencil') { pencil = !pencil; draw(); } else if (b.id === 'undo') undoIt();
+  else if (b.id === 'clear') act(() => { G.pos = {}; G.notes = {}; G.pick = {}; G.out = {}; sel = null; });
+  else if (b.id === 'hint') hint(); else if (b.id === 'done') seal();
+  else if (b.id === 'next') P.kind === 'run' ? P.n < 11 ? go('run', P.n + 1) : uncharted(2) : P.kind === 'day' ? go('run', nextRun()) : uncharted(P.n.level);
+  else if (b.id === 'copy') { const s = Math.round(G.ms / 1000), t = `Here Be Liars, ${P.kind === 'day' ? 'daily island ' + (P.n + 1) : P.kind === 'run' ? 'commission ' + (P.n + 1) + ' of 12' : P.name}\n${P.said.length} travellers, ${P.lms.length} landmarks, ${s / 60 | 0}:${String(s % 60).padStart(2, '0')}, ${G.hints ? 'red seal, ' + G.hints + ' hint' + (G.hints > 1 ? 's' : '') : 'gold seal'}`; navigator.clipboard.writeText(t).then(() => b.textContent = 'Copied', () => b.textContent = 'Couldn’t copy'); }
+});
+const overS = e => { const b = e.target.closest?.('[data-s]'); return b ? b.dataset.s.split(',').map(Number) : null; };
+$('folk').addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const v = overS(e); if ((v || '') + '' !== (hover || '') + '') { hover = v; if (v) pin = null; light(); } });
+$('folk').addEventListener('pointerleave', () => { if (hover) { hover = null; light(); } });
+// redrawing the cards under a moving pointer would lose the click, so only the chart changes here
+function light() { const f = $('folk').innerHTML, keep = [...$('folk').childNodes]; draw(); if (f) { $('folk').replaceChildren(...keep); document.querySelectorAll('[data-s]').forEach(b => { const v = hover || pin; b.classList.toggle('on', !!v && b.dataset.s === v + ''); }); } }
+let drag = null;
+const cellAt = (x, y) => { const m = $('map'), q = new DOMPoint(x, y).matrixTransform(m.getScreenCTM().inverse()), a = Math.floor((q.x - OX) / CELL), b = Math.floor((q.y - OY) / CELL); return P.cells.findIndex(c => c.x === a && c.y === b); };
+document.addEventListener('pointerdown', e => {
+  if (G.done || e.button) return; const b = e.target.closest?.('[data-l]'), c = e.target.closest?.('.cell'); let l = null;
+  if (b) l = +b.dataset.l; else if (c) l = P.lms.find(x => spot(x) === +c.dataset.c) ?? null; else return;
+  drag = { l, x: e.clientX, y: e.clientY, moved: false, from: b ? 'tray' : +c.dataset.c }; if (!b) e.preventDefault(), $('map').focus({ preventScroll: true });
+});
+document.addEventListener('pointermove', e => {
+  if (!drag || drag.l == null) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 7) { drag.moved = true; $('ghost').innerHTML = icon(drag.l); $('ghost').style.display = 'block'; }
+  if (drag.moved) { $('ghost').style.left = e.clientX + 'px'; $('ghost').style.top = e.clientY + 'px'; }
+});
+document.addEventListener('pointerup', e => {
+  const d = drag; drag = null; $('ghost').style.display = 'none'; if (!d) return;
+  if (d.moved) { const i = cellAt(e.clientX, e.clientY); if (i >= 0) put(d.l, i); else if (d.from !== 'tray') { act(() => { delete G.pos[d.l]; }); } return; }
+  if (d.from === 'tray') { sel = sel === d.l ? null : d.l; cursor = null; draw(); } else clickCell(d.from);
+});
+document.addEventListener('pointercancel', () => { drag = null; $('ghost').style.display = 'none'; });
+document.addEventListener('keydown', e => {
+  if ($('help').open) return; const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); return undoIt(); }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (k === 'p') { pencil = !pencil; draw(); } else if (k === 'escape') { sel = pin = cursor = null; draw(); }
+  else if (/^[1-8]$/.test(k) && P.lms[k - 1] != null) { sel = P.lms[k - 1]; cursor ??= 0; $('map').focus({ preventScroll: true }); draw(); }
+  else if (document.activeElement === $('map')) {
+    const v = { arrowup: 0, arrowright: 1, arrowdown: 2, arrowleft: 3 }[k];
+    if (v != null) { e.preventDefault(); const c = P.cells[cursor ?? 0], [dx, dy] = VEC[v]; for (let n = 1; n < 7; n++) { const i = P.cells.findIndex(q => q.x === c.x + dx * n && q.y === c.y + dy * n); if (i >= 0) { cursor = i; break; } } draw(); }
+    else if ((k === 'enter' || k === ' ') && cursor != null) { e.preventDefault(); const c = cursor; clickCell(c); cursor = c; draw(); }
+  } else if ((k === 'enter' || k === ' ') && document.activeElement?.dataset?.l) { e.preventDefault(); sel = +document.activeElement.dataset.l; cursor ??= 0; $('map').focus({ preventScroll: true }); draw(); }
+});
+const first = store.last;
+if (first?.kind === 'new') go('new', first.n); else if (first?.kind === 'run') go('run', first.n); else if (first) go('day', dayNo); else { go('run', 0); }
+window.__game = { get P() { return P; }, get G() { return G; }, go };
+}
+</script>
+</body>
+</html>

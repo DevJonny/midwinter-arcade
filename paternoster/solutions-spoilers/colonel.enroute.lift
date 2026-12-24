@@ -1,0 +1,10 @@
+if aboard = 0
+  go call
+if here <> nobody
+  open
+else if want = floor
+  open
+if want > floor
+  up
+else if want < floor
+  down

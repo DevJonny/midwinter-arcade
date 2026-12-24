@@ -1,0 +1,10 @@
+if floor = top
+  set a 0
+if floor = 1
+  set a 1
+if a
+  up
+else
+  down
+if (here or wanted floor) and not (here = twin and aboard twin)
+  open

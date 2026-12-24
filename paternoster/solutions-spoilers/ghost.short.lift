@@ -1,0 +1,11 @@
+if call ghost and aboard guest
+  go call ghost
+  open 1
+  go want ghost
+  open 0
+else if aboard
+  go want
+  open 0
+else
+  go call guest
+  open 1

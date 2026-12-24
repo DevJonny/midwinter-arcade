@@ -1,0 +1,13 @@
+go call
+open
+while aboard
+  if want > floor
+    while sun = floor + 1
+      wait
+    up
+  else if want < floor
+    while sun = floor - 1
+      wait
+    down
+  else
+    open

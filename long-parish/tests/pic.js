@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1440,height:860}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto('file://'+__dirname+'/../long-parish.html');await p.waitForFunction(()=>window.__town,{timeout:60000});
+console.log(await p.evaluate(()=>{const s=__town.stories.findIndex(s=>/church door/i.test(s.title)&&s.y===1596);__town.jump(1645);__town.go('y'+s);return s}));await p.waitForTimeout(1500);await p.screenshot({path:'picture.png'});await b.close()})()

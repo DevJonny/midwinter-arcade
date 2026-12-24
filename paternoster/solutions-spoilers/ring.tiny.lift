@@ -1,0 +1,10 @@
+if aboard
+  set a want - floor
+else
+  set a call - floor
+if a = 0
+  open
+else if a > 4 or (a < 0 and a > -5)
+  down
+else
+  up

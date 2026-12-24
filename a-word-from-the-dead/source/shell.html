@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A Word from the Dead</title>
+<meta name="claude:search" content="A Word from the Dead is a party game for three to eight people sharing one laptop. It is a comic seance: the laptop goes round, everybody gets a secret word to hide in an answer said aloud, and one player is haunted. A dead person's obituary slowly gives them away. Dark red velvet, a candlelit table, hand-drawn sitters. A pass-and-play social deduction game, similar to Spyfall or Werewolf.">
+<style>
+/*FONTS*/
+:root{color-scheme:dark;--wall:#4c0f1d;--deep:#22070e;--bone:#f3ead6;--ink:#1f1512;--ecto:#b9f5dc;--gold:#e7c45c;--red:#a01f33}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+body{background:var(--wall);color:var(--bone);font:clamp(17px,1.15vw + .75vh,28px)/1.45 "Old Standard TT",Georgia,serif;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:repeating-linear-gradient(90deg,#3f0b17 0 2.2vw,#571322 2.2vw 4.4vw)}
+#cur{position:fixed;inset:0;pointer-events:none;z-index:1}
+#cur i{position:absolute;top:-2vh;bottom:-2vh;width:max(5vw,20px);background:repeating-linear-gradient(90deg,#5d0f1e 0 1vw,#8f1c30 1vw 2vw,#74152a 2vw 2.6vw)}
+#cur i:first-child{left:0;border-radius:0 0 60% 0;box-shadow:12px 0 30px #0007}#cur i:last-child{right:0;border-radius:0 0 0 60%;box-shadow:-12px 0 30px #0007}
+main{position:relative;z-index:3;overflow:auto;padding:clamp(14px,2.6vh,34px) max(7vw,28px) 12px;display:flex;flex-direction:column;align-items:center;text-align:center}
+main>*{flex:none}main>:first-child{margin-top:auto}main>:last-child{margin-bottom:auto}
+#scene{height:46vh;z-index:2;position:relative}#scene svg{width:100%;height:calc(100% + 10vh);display:block;overflow:visible;pointer-events:none}#scene .who,#scene .card{pointer-events:auto}body.ph-title #scene{height:53vh}
+body.small .ppl{transform:translate(700px,330px) scale(.62) translate(-700px,-330px)}
+body.small #scene{height:31vh}body.none #scene{display:none}
+body.ph-clue #scene{height:19.5vh}body.ph-clue main{padding-top:14px;padding-bottom:26px}body.ph-clue .paper{width:min(1100px,100%);padding-block:1.4vh 1.8vh}body.ph-clue .paper h3,body.ph-clue .paper .d{display:inline-block;border:0;margin:0 .6em 0 0;padding:0}body.ph-clue .paper p:not(.d){margin:.15em 0}body.ph-clue .kind{margin:.25em 0 0}body.ph-clue p.dim{margin:.2em 0}body.ph-clue .row{margin-top:.2em}
+h1,h2,.big{font-family:"Elsie Swash Caps",Georgia,serif;font-weight:900;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(42px,6.4vw + 1vh,108px)}h2{font-size:clamp(28px,3vw + 1vh,58px)}
+p{margin:.55em 0;max-width:46em;text-wrap:pretty}.say{font-size:1.2em;color:var(--ecto);font-style:italic}.dim{opacity:.8}
+.rnd{color:var(--gold);margin:0 0 .3em}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+.b{background:var(--bone);color:var(--ink);border:0;border-radius:4px;padding:.5em 1.3em;min-height:50px;font-weight:700;font-size:1.05em;box-shadow:0 5px 0 #a8997a;margin:.3em}
+.b:active{transform:translateY(4px);box-shadow:0 1px 0 #a8997a}.b:disabled{opacity:.35;cursor:default}.b.q{background:#0000;color:var(--bone);box-shadow:inset 0 0 0 2px #f3ead699;font-weight:400}
+:focus-visible{outline:3px solid var(--ecto);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;justify-content:center;gap:.2em .5em;margin-top:.7em}
+#mb{position:fixed;top:12px;right:calc(max(5vw,20px) + 12px);z-index:6;background:#22070ecc;border:0;border-radius:4px;padding:.3em .8em;min-height:44px}
+/* sitters */
+.who .eyes{animation:blink 5.2s infinite;animation-delay:var(--lag);transform-origin:0 -138px}@keyframes blink{0%,96%,100%{transform:none}98%{transform:scaleY(.1)}}
+.pup{animation:look 9s infinite;animation-delay:var(--lag);fill:#120609}@keyframes look{0%,40%{transform:none}45%,60%{transform:translateX(3px)}65%,85%{transform:translateX(-5px)}90%{transform:none}}
+.muslin{fill:url(#mus);opacity:0}.who{transition:transform .5s,filter .5s}.card text{font-family:"Old Standard TT",Georgia,serif;font-weight:700;fill:#1f1512}
+.flame{animation:fl 1.7s infinite alternate ease-in-out;transform-origin:0 -36px}@keyframes fl{0%{transform:skewX(-3deg) scaleY(.94)}50%{transform:skewX(3deg) scaleY(1.05)}100%{transform:skewX(-1deg)}}
+.rise{animation:ri 7s infinite alternate ease-in-out}@keyframes ri{to{transform:translate(8px,-14px)}}
+.who.off{filter:brightness(.38) saturate(.6)}.who.on{transform:translateY(-22px) scale(1.07)}.who.on .mouth{animation:talk .42s infinite alternate}@keyframes talk{to{transform:translateY(1px) scaleY(2.6);}}.mouth{transform-origin:0 -104px}
+.who.gone,.card.gone{opacity:0}.card.on path:first-child{fill:var(--ecto)}
+.who.haunt{--skin:#b9f5dc!important;--coat:#3f8d7d!important;transform:translateY(-30px) scale(1.1)}.who.haunt .muslin{opacity:.8}.who.haunt .pup{opacity:0}.who.haunt .mouth{transform:scaleY(5)}
+body.dark{background:#0c0305}body.dark::before{background:#0c0305}body.dark #cur{opacity:.12}body.dark #scene{filter:brightness(.16)}body.dark .flame{opacity:0}
+.pick .who,.pick .card{cursor:pointer}.pick .who:hover{transform:translateY(-14px)}
+/* names */
+#seats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.6vh,18px) 18px;width:min(1040px,100%);margin:.6em 0}
+.seat{display:grid;justify-items:center}.seat button{background:#22070e88;border:0;border-radius:50% 50% 6px 6px;height:clamp(84px,19vh,170px);width:min(100%,clamp(84px,19vh,170px));padding:4px 4px 0;overflow:hidden}.seat svg{height:100%;width:100%}.seat.empty svg{opacity:.35}
+.seat input{width:100%;font:inherit;font-size:max(16px,1em);text-align:center;background:var(--bone);color:var(--ink);border:0;border-radius:3px;padding:.3em;min-height:44px}
+/* rules and paper */
+ol{list-style:none;padding:0;margin:.4em 0;display:grid;grid-template-columns:1fr 1fr;gap:1em 2.4em;text-align:left;max-width:1080px}ol b{display:block;font:900 1.35em/1.15 "Elsie Swash Caps",Georgia,serif;color:var(--ecto);margin-bottom:.2em}
+.paper{background:var(--bone);color:var(--ink);padding:clamp(14px,2.4vh,30px) clamp(18px,2.6vw,42px);width:min(860px,100%);transform:rotate(-.7deg);box-shadow:0 14px 30px #0008;text-align:left;clip-path:polygon(0 1%,3% 0,30% .8%,62% 0,99% .6%,100% 60%,99.4% 99%,70% 100%,34% 99%,1% 100%,.4% 50%)}
+.paper h3{font:900 1.5em/1.1 "Elsie Swash Caps",Georgia,serif;margin:0;text-align:center}.paper .d{text-align:center;margin:.1em 0 .5em;border-bottom:3px double;padding-bottom:.4em}
+.paper p{margin:.3em 0;max-width:none}.paper .new{font-size:1.28em;line-height:1.35}.gap{display:inline-block;min-width:4.5em;border-bottom:3px solid var(--red);height:.95em;vertical-align:-.1em}.fill{color:var(--red);font-style:italic;font-weight:700;font-size:1.08em}.paper .cat{color:var(--red);font-style:italic}
+.hero{height:clamp(150px,26vh,240px)}.hero svg{height:100%;overflow:visible}
+.kind{font:900 clamp(26px,2.4vw + .8vh,46px)/1.15 "Elsie Swash Caps",Georgia,serif;margin:.5em 0 .1em}.kind em{font-style:normal;color:var(--ecto)}
+/* the private card */
+body.secret{background:#12050a}body.secret::before{background:#12050a}body.secret #cur{opacity:.25}
+#card{position:relative;width:min(560px,100%);height:clamp(260px,43vh,380px);margin:.7em 0;border:0;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;background:none;display:block}
+#card>div{position:absolute;inset:0;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1em 1.4em;text-align:center}
+#card p{margin:.25em 0}
+#back{background:var(--red);border:7px double var(--bone);background-image:radial-gradient(#0000 40%,#22070e55),repeating-conic-gradient(from 45deg,#0000 0 25%,#0002 0 50%);background-size:auto,36px 36px}
+#back .big{font-size:1.6em}
+#face{background:#d9cfb8;color:var(--ink);visibility:hidden;font-size:.92em}#card.up #face{visibility:visible}#card.up #back{visibility:hidden}
+#face .st{min-height:2.9em;display:grid;place-items:center;font-weight:700}#face .word{font:900 2.7em/1.1 "Elsie Swash Caps",Georgia,serif;margin:.1em 0 .15em}#face .tp{min-height:4.4em;display:grid;place-items:center}
+#num{font-size:min(44vh,40vw)}
+table{border-collapse:collapse;margin:.8em auto;font-size:.95em}th,td{padding:.35em .8em;text-align:center}thead th{border-bottom:2px solid var(--gold)}tbody th{text-align:left}td.y{color:var(--ecto);font-weight:700}tr.h{background:#b9f5dc22}.scroll{overflow-x:auto;max-width:100%}
+td.y::after{content:" ✓"}
+.alts{margin:.6em 0}.alts button{background:none;border:0;border-bottom:2px solid #f3ead666;min-height:44px;padding:.2em .7em}.alts [aria-pressed=true]{color:var(--ecto);border-color:var(--ecto);font-weight:700}
+dialog{background:var(--deep);color:var(--bone);border:2px solid var(--gold);border-radius:8px;padding:1.4em 1.8em;max-width:min(620px,92vw);text-align:center}dialog::backdrop{background:#0c0305d9}dialog .col{display:grid;gap:.2em}
+@media(max-width:760px){#seats{grid-template-columns:repeat(2,minmax(0,1fr))}ol{grid-template-columns:1fr}#scene{height:34vh}body.small #scene{height:22vh}#mb{top:6px}main{padding-top:60px}}
+@media(max-height:700px){ol{gap:.5em 2em}body{font-size:17px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="cur"><i></i><i></i></div><button id="mb" type="button">Menu</button><main id="m" aria-live="polite"></main><div id="scene"></div><dialog id="dlg"></dialog>
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+/*SCRIPTS*/
+}
+</script></body></html>

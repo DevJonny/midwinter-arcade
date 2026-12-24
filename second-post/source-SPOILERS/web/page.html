@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Second Post</title>
+<meta name="claude:search" content="Second Post, a small adventure for the original 1989 Game Boy, playable in the browser. You are a night postman with the last mailbag for an emptied village, and a lantern that shows the village as it was. A top-down puzzle game in four shades of green, shown on a handheld console with buttons for touch or keyboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Rethink+Sans:wght@400;600;800&display=swap');
+:root{color-scheme:dark;--k:#081820;--d:#16363c;--m:#346856;--l:#88c070;--w:#e0f8d0;--shell:#d9ddcf;--edge:#a9b0a0;--btn:#7d2f4a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--k);color:var(--w);font:16px/1.5 'Rethink Sans',system-ui,sans-serif;overflow-x:clip}
+.sky{position:fixed;inset:0;z-index:-1;width:100%;height:100%}
+main{min-height:100%;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:32px;align-items:center;max-width:1240px;margin:auto;padding:24px 20px}
+h1{font-size:clamp(36px,5vw,52px);line-height:1;margin:0 0 12px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:16px;margin:0 0 8px;font-weight:600}
+p{margin:0 0 12px;max-width:34ch}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:7px 14px}
+dt{font-weight:600;color:var(--l)}dd{margin:0}
+a{color:var(--l)}
+small{font-size:13px;color:#b8d6b0;display:block;max-width:40ch}
+.unit{background:var(--shell);border-radius:18px 18px 64px 18px;padding:20px 20px 26px;box-shadow:inset 0 -6px 0 var(--edge),0 18px 0 -6px rgba(0,0,0,.35);width:max-content;max-width:100%;color:#2c3530;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.bezel{background:#3b4746;border-radius:10px 10px 34px 10px;padding:18px 26px 14px;position:relative}
+canvas{display:block;width:var(--cw,320px);height:auto;aspect-ratio:160/144;image-rendering:pixelated;background:#7f9a63}
+.led{position:absolute;left:9px;top:40%;width:8px;height:8px;border-radius:50%;background:#5a2b33}.on .led{background:#ff5470}
+.maker{font-weight:800;font-size:15px;margin:10px 0 0;color:var(--w);letter-spacing:.01em}
+#power{position:absolute;inset:18px 26px auto;width:var(--cw,320px);aspect-ratio:160/144;border:0;background:#8fae6d;color:var(--k);font-family:inherit;font-weight:600;font-size:26px;cursor:pointer}
+.on #power{display:none}
+.pad{display:grid;grid-template-columns:1fr 1fr;align-items:center;margin-top:20px;gap:10px}
+.cross{position:relative;width:126px;height:126px;touch-action:none}
+.cross:before,.cross:after{content:"";position:absolute;background:#26302f;border-radius:7px}
+.cross:before{inset:0 42px}.cross:after{inset:42px 0}
+.ab{display:flex;gap:16px;justify-content:flex-end;transform:rotate(-22deg)}
+.ab button,.ss button{touch-action:none;cursor:pointer;font-family:inherit}
+.ab button{width:58px;height:58px;border-radius:50%;border:0;background:var(--btn);color:#fff;font-weight:800;font-size:18px;box-shadow:0 4px 0 #501b2e}
+.ab button span{display:block;transform:rotate(22deg)}
+.down{transform:translateY(3px);box-shadow:0 1px 0 #501b2e!important;filter:brightness(1.15)}
+.ss{display:flex;justify-content:center;gap:18px;margin-top:14px}
+.ss button{border:0;background:#8b938a;color:#fff;border-radius:22px;min-height:44px;padding:0 18px;font-weight:600;font-size:14px}
+.opts{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.opts button{min-height:44px;padding:0 16px;border-radius:8px;border:2px solid var(--m);background:var(--d);color:var(--w);font-family:inherit;font-weight:600;font-size:15px;cursor:pointer}
+:focus-visible{outline:3px solid #ff9db4;outline-offset:3px}
+@media(max-width:1020px){main{grid-template-columns:minmax(0,1fr);justify-items:center;gap:24px;padding-top:14px}main>.unit{order:-1}main>div:not(.unit){width:100%;max-width:440px}}
+@media(max-width:440px){.unit{padding:12px 12px 22px}.bezel{padding:14px 18px 10px}#power{inset:14px 18px auto}main{padding:8px 8px 30px}}
+</style>
+</head>
+<body>
+<svg class="sky" preserveAspectRatio="xMidYMax slice" viewBox="0 0 1200 800" aria-hidden="true"><rect width="1200" height="800" fill="#081820"/><g id="stars" fill="#88c070"></g><circle cx="1010" cy="150" r="54" fill="#e0f8d0"/><path d="M0 560 Q200 420 420 520 T800 470 T1200 540 V800 H0z" fill="#16363c"/><path d="M0 660 Q260 560 560 640 T1200 610 V800 H0z" fill="#10292f"/></svg>
+<main>
+<div>
+<h1>Second Post</h1>
+<p>Kindlemere is empty, and in spring it will be under water. You have the last mailbag, twenty years late, and a lantern that shows the village as it was.</p>
+<p>Whatever you do by lantern light has been done ever since.</p>
+<div class="opts"><button id="tint">Grey screen</button><button id="mute">Sound off</button><button id="big">Full screen</button></div>
+</div>
+<div class="unit" id="unit">
+<div class="bezel"><i class="led"></i><canvas id="c" width="160" height="144" aria-label="The game"></canvas><button id="power">Switch on</button><p class="maker">Second Post</p></div>
+<div class="pad"><div class="cross" id="cross" aria-hidden="true"></div><div class="ab"><button data-k="B" aria-label="B"><span>B</span></button><button data-k="A" aria-label="A"><span>A</span></button></div></div>
+<div class="ss"><button data-k="select">Select</button><button data-k="start">Start</button></div>
+</div>
+<div>
+<h2>On a keyboard</h2>
+<dl><dt>Arrows</dt><dd>walk, and push stones</dd><dt>X</dt><dd>A: talk, look, turn the page</dd><dt>Z</dt><dd>B: light or put out the lantern</dd><dt>Enter</dt><dd>Start: look in the bag</dd><dt>Shift</dt><dd>Select: start this place again</dd></dl>
+<p style="margin-top:16px">Your place is kept each time you walk into somewhere new.</p>
+<small>A real 128 KB cartridge image, running in <a href="https://github.com/binji/binjgb">binjgb</a> by Ben Smith, used under the MIT licence. The game, its pictures, words and tunes are original.</small>
+</div>
+</main>
+<!--LICENCE-->
+<script>/*BINJGB*/</script>
+<script>
+{
+const ROM="/*ROM*/", WASM="/*WASM*/";
+const $=i=>document.getElementById(i), un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const HZ=4194304, FRAMES=2048, KEY='second-post-save';
+const ctx=$('c').getContext('2d'), img=ctx.createImageData(160,144);
+let M,e,fb,ab,ac,gain,next=0,last=0,left=0,muted=false,grey=false,saveSoon=0,big=false;
+const mem=(p,n)=>new Uint8Array(M.HEAP8.buffer,p,n);
+function size(){
+  const wide=innerWidth>1020, room=big?Math.min(innerWidth-20,(innerHeight-20)/.9):Math.min(innerWidth-(innerWidth<=440?76:132),(innerHeight-(wide?330:360))/.9);
+  const k=room*devicePixelRatio/160; const w=(k>=2?Math.floor(k):k)*160/devicePixelRatio;
+  document.documentElement.style.setProperty('--cw',Math.max(160,Math.min(w,big?4000:640))+'px');
+}
+addEventListener('resize',size); size();
+function tint(){ const p=grey?[0xffffffff,0xffaaaaaa,0xff555555,0xff000000]:[0xffd0f8e0,0xff70c088,0xff566834,0xff201808];
+  if(e) for(let i=0;i<3;i++) M._emulator_set_bw_palette_simple(e,i,...p); $('tint').textContent=grey?'Green screen':'Grey screen'; }
+function ram(put){ // the cartridge's own battery memory
+  const f=M._ext_ram_file_data_new(e), b=mem(M._get_file_data_ptr(f),M._get_file_data_size(f)); let out;
+  if(put){ if(put.length===b.length){ b.set(put); M._emulator_read_ext_ram(e,f); } } else { M._emulator_write_ext_ram(e,f); out=btoa(String.fromCharCode(...b)); }
+  M._file_data_delete(f); M._free(f); return out; }
+async function on(){
+  if(e) return; $('unit').classList.add('on');
+  ac=new (window.AudioContext||webkitAudioContext)(); gain=ac.createGain(); gain.gain.value=.6; gain.connect(ac.destination); ac.resume();
+  M=await Binjgb({instantiateWasm:(i,ok)=>{WebAssembly.instantiate(un(WASM),i).then(r=>ok(r.instance))}}); const rom=un(ROM), p=M._malloc(rom.length); mem(p,rom.length).set(rom);
+  e=M._emulator_new_simple(p,rom.length,ac.sampleRate,FRAMES,0); if(!e) throw Error('the cartridge would not start');
+  M._emulator_set_default_joypad_callback(e,M._joypad_new());
+  fb=mem(M._get_frame_buffer_ptr(e),160*144*4); ab=mem(M._get_audio_buffer_ptr(e),M._get_audio_buffer_capacity(e));
+  try{ const s=localStorage.getItem(KEY); if(s) ram(un(s)); }catch{}
+  tint(); window.sp={M,e}; requestAnimationFrame(tick);
+}
+function sound(){ const now=ac.currentTime; if(next<now||next>now+.4) next=now+.07; 
+  const b=ac.createBuffer(2,FRAMES,ac.sampleRate); for(let c=0;c<2;c++){ const d=b.getChannelData(c); for(let i=0;i<FRAMES;i++) d[i]=ab[2*i+c]/255; }
+  const s=ac.createBufferSource(); s.buffer=b; s.connect(gain); s.start(next); next+=b.duration; }
+function until(t){ for(;;){ const v=M._emulator_run_until_f64(e,t); if(v&1){img.data.set(fb);ctx.putImageData(img,0,0);} if(v&2) sound(); if(v&4) break; }
+  if(M._emulator_was_ext_ram_updated(e)) saveSoon=30; if(saveSoon&&!--saveSoon) try{localStorage.setItem(KEY,ram())}catch{} }
+function tick(ms){ requestAnimationFrame(tick); if(window.sp.hold) return; const dt=Math.min((ms-(last||ms))/1000,.09); last=ms;
+  const now=M._emulator_get_ticks_f64(e), to=now+dt*HZ-left; until(to); left=M._emulator_get_ticks_f64(e)-to; }
+window.spUntil=t=>until(t);
+// buttons: every source holds a name down until it lets go
+const held={}; 
+function key(n,src,d){ const s=held[n]??=new Set(); d?s.add(src):s.delete(src); if(e) M['_set_joyp_'+n](e,s.size>0);
+  const b=document.querySelector(`[data-k="${n}"]`); b?.classList.toggle('down',s.size>0); }
+const K={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',KeyX:'A',KeyZ:'B',Enter:'start',ShiftLeft:'select',ShiftRight:'select',KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',KeyK:'A',KeyJ:'B'};
+addEventListener('keydown',v=>{ if(v.metaKey||v.ctrlKey||v.altKey) return; const n=K[v.code]; if(!n) return; if(v.code==='Enter'&&v.target.closest?.('button')&&!(v.target.id==='power')) return;
+  v.preventDefault(); if(!e){on();return} if(!v.repeat) key(n,v.code,true); });
+addEventListener('keyup',v=>{ const n=K[v.code]; if(n) key(n,v.code,false); });
+addEventListener('blur',()=>{ for(const n in held) for(const s of [...held[n]]) key(n,s,false); });
+document.querySelectorAll('[data-k]').forEach(b=>{ const n=b.dataset.k;
+  b.onpointerdown=v=>{v.preventDefault();b.setPointerCapture(v.pointerId);on();key(n,'t',true)}; b.onpointerup=b.onpointercancel=()=>key(n,'t',false); b.oncontextmenu=v=>v.preventDefault(); });
+{ const c=$('cross'), set=v=>{ let n=''; if(v){ const r=c.getBoundingClientRect(),x=v.clientX-r.x-r.width/2,y=v.clientY-r.y-r.height/2; if(Math.hypot(x,y)>10) n=Math.abs(x)>Math.abs(y)?(x>0?'right':'left'):(y>0?'down':'up'); }
+    for(const k of ['up','down','left','right']) if((k===n)!==!!held[k]?.has('t')) key(k,'t',k===n); };
+  c.onpointerdown=v=>{v.preventDefault();c.setPointerCapture(v.pointerId);on();set(v)}; c.onpointermove=v=>{if(c.hasPointerCapture(v.pointerId))set(v)}; c.onpointerup=c.onpointercancel=()=>set(); }
+$('power').onclick=on;
+$('tint').onclick=v=>{grey=!grey;tint();v.currentTarget.blur()};
+$('mute').onclick=v=>{muted=!muted;if(gain)gain.gain.value=muted?0:.6;v.currentTarget.textContent=muted?'Sound on':'Sound off';v.currentTarget.blur()};
+$('big').onclick=v=>{v.currentTarget.blur();document.querySelector('.bezel').requestFullscreen?.().catch(()=>{})};
+document.addEventListener('fullscreenchange',()=>{big=!!document.fullscreenElement;size()});
+document.addEventListener('visibilitychange',()=>{ if(!ac) return; document.hidden?ac.suspend():ac.resume(); last=0; });
+let r=7,s=''; for(let i=0;i<70;i++){ r=r*16807%2147483647; const x=r%1200; r=r*16807%2147483647; s+=`<rect x="${x}" y="${r%440}" width="3" height="3" opacity="${.3+r%7/10}"/>`; } $('stars').innerHTML=s;
+}
+</script>
+</body>
+</html>

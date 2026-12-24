@@ -1,0 +1,10 @@
+if floor = 1
+  set a 1
+if floor = top
+  set a 0
+if wanted floor and here <> child or here = visitor
+  open
+if a
+  up
+else
+  down

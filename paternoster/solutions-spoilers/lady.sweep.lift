@@ -1,0 +1,6 @@
+go call
+while here and aboard < 4 and not aboard lady and not (here = lady and aboard)
+  open 1
+while aboard
+  go want
+  open 0

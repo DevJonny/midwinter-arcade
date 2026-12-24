@@ -1,0 +1,5 @@
+// unkillable player: where does the heat go, per half minute of the night?
+const {Sim}=require('./sim.js'),{bots}=require('./bots.js');const name=process.argv[2]||'expert',n=+process.argv[3]||4,B=[];
+for(let g=0;g<n;g++){const S=Sim(300+g),b=bots[name]();while(!S.over){const i=S.t/40|0,r=B[i]=B[i]||{cold:0,water:0,hurt:0,leap:0,gain:0,kills:0,foes:0,n:0,by:{}};
+ S.e.heat=.6;const inp=b(S),k0=S.kills;S.ev.length=0;S.step(inp);const hv=S.ev.find(v=>v.k==='hurt');if(hv)r.by[hv.by]=(r.by[hv.by]||0)+1;const k=hv?'hurt':S.ev.find(v=>v.k==='leap')?'leap':S.e.inWater&&S.e.wet>.14?'water':'cold';const d=.6-S.e.heat;if(d<0)r.gain-=d;else r[k]+=d;r.kills+=S.kills-k0;r.foes+=S.foes.length;r.n++}}
+B.forEach((r,i)=>{const m=r.n/7200,f=v=>(v/m).toFixed(2);console.log(name,String(i*40).padStart(3)+'s','net/min',((r.gain-r.cold-r.water-r.hurt-r.leap)/m).toFixed(2),'gain',f(r.gain),'cold',f(r.cold),'water',f(r.water),'hurt',f(r.hurt),'leap',f(r.leap),'kills/min',f(r.kills),'foes',(r.foes/r.n).toFixed(1),JSON.stringify(r.by))});

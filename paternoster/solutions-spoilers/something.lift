@@ -1,0 +1,6 @@
+go call
+if here <> something
+  open
+  while aboard
+    go want
+    open
