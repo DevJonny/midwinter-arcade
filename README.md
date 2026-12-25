@@ -46,6 +46,6 @@ Folders with SPOILERS in their name give away a story, answers or solutions. Pla
 
 ## The site
 
-`node site/build.js out` writes everything except the compiled C# programs, which GitHub Actions adds. `terminal/` is the small terminal that Light Fingers, Paternoster, Overhead and Backtrack share in the browser. `site/creations.json` lists what's in the arcade. Pushes to `main` publish it.
+`node site/build.js out` writes everything except the compiled C# programs, which GitHub Actions adds. `terminal/` is the small terminal that Light Fingers, Paternoster, Overhead and Backtrack share in the browser. `site/creations.json` lists what's in the arcade. The site installs as an app: `site/sw.js` keeps the games for when there's no connection, and `node site/offline.js out`, run last, fills in its list of files. Pushes to `main` publish it.
 
 Fonts, data and libraries by other people keep their own licences, listed on the [credits page](https://devjonny.github.io/midwinter-arcade/credits/) and in `site/credits.json`.

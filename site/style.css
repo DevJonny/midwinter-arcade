@@ -59,3 +59,13 @@ h1,h2,h3,p{margin:0}
 .button:hover{background:#ffe0a0;color:#24131a}
 pre{margin:1rem 0 0;padding:1rem 1.15rem;background:#080c1b;border-radius:.4rem;overflow-x:auto;font:.95rem/1.75 ui-monospace,Menlo,Consolas,monospace;color:#e6ecf8}
 .room ul{padding-left:1.2rem}.room li{margin:.4rem 0}
+
+[hidden]{display:none!important}
+button.button{border:0;font-family:inherit;cursor:pointer}
+.sign .button{margin-top:1.5rem}
+dialog{width:min(30rem,calc(100% - 2rem));padding:1.5rem;border:.55rem solid #f0dfc4;border-radius:.4rem;background:var(--brick);color:var(--text)}
+dialog::backdrop{background:#060a18cc}
+dialog h2{font:400 1.75rem/1.2 Limelight,serif;color:#ffe3ae}
+dialog p{margin-top:.9rem}
+dialog .button{margin-top:1.4rem}
+@media (display-mode:standalone){.sky{height:clamp(1.5rem,5vw,4rem)}}

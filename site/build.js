@@ -44,16 +44,31 @@ ${creations.filter(c => c.floor === f.id).map(lit).concat(coming && coming.floor
     </ul>
   </section>`;
 
+const big = creations.filter(c => c.built || c.terminal).map(c => c.name);
 put('index.html', page('Midwinter Arcade', 'Games, toys and tools made over one midwinter night. Play in your browser, your terminal or on paper.', '', `<canvas id="snow" aria-hidden="true"></canvas>
 <div class="sky"></div>
 <main class="house">
   <svg class="roof" viewBox="0 0 1200 52" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 52V22C60 2 130 14 210 9s150-9 250-4 170 9 260 3 170-8 250-1 160-3 230 15v30c-22 0-24-14-46-14s-20 9-44 9-26-13-52-13-30 11-58 11-24-15-50-15-34 12-62 12-26-10-54-10-28 16-58 16-26-14-56-14-30 9-58 9-24-13-52-13-32 14-60 14-28-11-56-11-26 9-54 9-30-15-58-15-28 12-56 12-26-9-52-9-24 13-50 13-26-11-50-11S24 52 0 52z"/></svg>
   <header class="sign"><div class="board"><h1>Midwinter Arcade</h1></div>
-    <p>Games, toys and tools, all made on Christmas Eve 2026. Pick a lit window.</p></header>
+    <p>Games, toys and tools, all made on Christmas Eve 2026. Pick a lit window.</p>
+    <button id="install" class="button" hidden>Install the arcade</button></header>
 ${floors.map(floor).join('\n')}
 </main>
 <footer class="ground"><p><a href="${repo}">Source for everything</a>, with some spoilers in marked folders. <a href="credits/">Credits and licences</a>.</p></footer>
-<script src="snow.js"></script>`));
+<dialog id="how" aria-labelledby="how-title"><h2 id="how-title">Install the arcade</h2>
+  <p data-for="android">Open the browser menu (three dots) and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>
+  <p data-for="ios">Tap the Share button, then <b>Add to Home Screen</b>.</p>
+  <p data-for="desk">In Chrome or Edge, use the install icon at the end of the address bar. In Safari on a Mac, choose File, then <b>Add to Dock</b>.</p>
+  <p>Most of the browser games are then kept on your device, so they work with no connection. The five big ones (${esc(big.slice(0, -1).join(', '))} and ${esc(big.at(-1))}) are kept once you've opened them.</p>
+  <form method="dialog"><button class="button">Close</button></form></dialog>
+<script src="snow.js"></script>
+<script src="app.js"></script>`));
+
+put('offline.html', page('No connection · Midwinter Arcade', 'This part of the arcade needs a connection.', './', `<main class="room">
+  <h1>No connection</h1>
+  <p class="lead">This window hasn't been opened on this device yet, so there's no copy of it here. Open it once with a connection and it will be kept if it can be.</p>
+  <a class="button" href="./">Back to the arcade</a>
+</main>`).replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<script>document.write(`<base href="${location.pathname.replace(new RegExp("^(.*/)(' + creations.map(c => c.id).join('|') + '|credits)/.*$"), "$1")}">`)</script>'));
 
 for (const c of creations) {
   for (const f of c.files || []) copy(`${c.id}/${f}`, `${c.id}/${f}`);
@@ -88,5 +103,5 @@ ${credits.map(g => `  <section><h2>${esc(g.title)}</h2><ul>${g.items.map(i => `<
 </main>`));
 
 copy('terminal/page', 'terminal');
-for (const f of ['style.css', 'snow.js', 'manifest.webmanifest', 'fonts', 'covers', 'films', 'icons/icon.svg', 'icons/icon-32.png', 'icons/icon-192.png', 'icons/icon-528.png']) copy('site/' + f, f);
+for (const f of ['style.css', 'snow.js', 'app.js', 'manifest.webmanifest', 'fonts', 'covers', 'films', 'icons/icon.svg', 'icons/icon-32.png', 'icons/icon-192.png', 'icons/icon-512.png', 'screens']) copy('site/' + f, f);
 console.log(`${creations.length} creations in ${out}`);

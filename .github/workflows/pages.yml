@@ -40,10 +40,12 @@ jobs:
           for id in light-fingers paternoster overhead backtrack; do
             cp -r "artifacts/web/$id/wwwroot/_framework" "artifacts/site/$id/"
           done
+          node site/offline.js artifacts/site
       - name: Check every page
         run: |
           npm install --no-save --prefix .github/scripts playwright-core
           node .github/scripts/check-site.js artifacts/site
+          node .github/scripts/check-offline.js artifacts/site
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
