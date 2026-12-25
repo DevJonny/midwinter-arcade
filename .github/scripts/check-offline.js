@@ -21,6 +21,8 @@ server.listen(0, async () => {
   const started = (page, id) => id === 'skerrylight/' ? page.waitForFunction(() => !document.querySelector('.blazor-error-ui') && document.fonts && performance.getEntriesByType('resource').some(r => /\.wasm/.test(r.name)), null, { timeout: 60000 }).then(() => page.waitForTimeout(3000)).then(() => true, () => false)
     : page.waitForFunction(() => window.terminal && document.getElementById('card').hidden && terminal.text().trim(), null, { timeout: 60000 }).then(() => true, () => false);
 
+  // Chrome may have its install prompt ready at any moment, so hide the real one and try the button both ways
+  await context.addInitScript(() => addEventListener('beforeinstallprompt', e => { if (e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); } }));
   const front = await open('');
   await front.evaluate(() => navigator.serviceWorker.ready); await front.waitForFunction(() => navigator.serviceWorker.controller);
   const cdp = await context.newCDPSession(front), manifest = await cdp.send('Page.getAppManifest'), { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
@@ -33,6 +35,8 @@ server.listen(0, async () => {
   }
   for (const s of m.shortcuts) ok(fs.existsSync(path.join(root, s.url, 'index.html')), `the shortcut to ${s.name} leads somewhere`);
   await front.click('#install'); ok(await front.isVisible('dialog#how'), 'the button explains itself when the browser has no prompt ready'); await front.click('dialog .button');
+  await front.evaluate(() => dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt() { window.asked = true; } })));
+  await front.click('#install'); ok(await front.evaluate(() => window.asked && !document.getElementById('how').open), 'and opens the prompt when there is one');
 
   await front.evaluate(() => navigator.serviceWorker.controller.postMessage('stock'));
   ok(await front.evaluate(async () => {
