@@ -62,5 +62,5 @@ for y, row in enumerate(CABINET):
     for x, c in enumerate(row):
         if c != '.':
             big.putpixel((x + 4, y + 4), rgb(c))
-for size in (192, 528):
-    big.resize((size, size), Image.NEAREST).save(os.path.join(HERE, f'icon-{size}.png'), optimize=True)
+big.resize((192, 192), Image.NEAREST).save(os.path.join(HERE, 'icon-192.png'), optimize=True)
+big.resize((528, 528), Image.NEAREST).crop((8, 8, 520, 520)).save(os.path.join(HERE, 'icon-512.png'), optimize=True)
