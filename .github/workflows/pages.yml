@@ -46,6 +46,7 @@ jobs:
           npm install --no-save --prefix .github/scripts playwright-core
           node .github/scripts/check-site.js artifacts/site
           node .github/scripts/check-offline.js artifacts/site
+          node .github/scripts/check-touch.js artifacts/site
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:

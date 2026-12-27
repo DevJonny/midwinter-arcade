@@ -1298,6 +1298,11 @@ static class App
 
     static readonly Field pat = new(), txt = new(); static RegexOptions opt; static int focus; static Pattern pattern; static Track track; static string error; static int errorAt = -1; static Run run; static Verdict verdict; static Danger danger; static bool checking; static string dangerFor; static int from;
     static readonly System.Collections.Concurrent.ConcurrentQueue<Action> done = new(); static CancellationTokenSource work = new(), hunt = new(); static readonly Stack<(string, string, RegexOptions)> past = new(); static readonly List<string> samples = new(); static int sample; static List<bool?> marks = new();
+#if BROWSER     // there, ctrl-c is for copying
+    static readonly string Guide = Help.Replace("q, ctrl-c          leave, and print the pattern as C#", "q                  leave, and print the pattern as C#\n          ctrl-c             copy the pattern as C#"); const string CtrlC = "copy C#";
+#else
+    const string Guide = Help, CtrlC = "leave";
+#endif
     static int cur; static bool playing, quit, help; static int helpTop; static int speed = 1; static double held; static List<(int x, int y)> path = new(); static double along; static double camX, camY; static bool jump = true; static Screen sc; static bool changed = true; static bool lines;
 
     public static async Task<int> Start(string[] a)
@@ -1422,7 +1427,7 @@ static class App
             quit = true; return;
 #endif
         }
-        copied = null; if (help) { if (k.Kind is K.Down or K.PageDown or K.WheelDown) helpTop = Math.Min(helpTop + (k.Kind == K.PageDown ? 10 : 1), Math.Max(0, Help.Split('\n').Length - sc.H)); else if (k.Kind is K.Up or K.PageUp or K.WheelUp) helpTop = Math.Max(0, helpTop - (k.Kind == K.PageUp ? 10 : 1)); else { help = false; helpTop = 0; } return; }
+        copied = null; if (help) { if (k.Kind is K.Down or K.PageDown or K.WheelDown) helpTop = Math.Min(helpTop + (k.Kind == K.PageDown ? 10 : 1), Math.Max(0, Guide.Split('\n').Length - sc.H)); else if (k.Kind is K.Up or K.PageUp or K.WheelUp) helpTop = Math.Max(0, helpTop - (k.Kind == K.PageUp ? 10 : 1)); else { help = false; helpTop = 0; } return; }
         switch (k.Kind)
         {
             case K.Tab: focus = (focus + 1) % 3; return; case K.BackTab: focus = (focus + 2) % 3; return; case K.Undo: Undo(); return; case K.Blow: Blow(); return; case K.PageUp: Sample(-1); return; case K.PageDown: Sample(1); return;
@@ -1534,7 +1539,7 @@ static class App
 
     static bool Draw()
     {
-        int W = sc.W, H = sc.H; zones.Clear(); sc.Wipe(Bg); if (help) { var hl = Help.Split('\n'); for (int i = 0; i + helpTop < hl.Length && i < H; i++) sc.Text(1, i, hl[i + helpTop].TrimEnd('\r'), i + helpTop == 0 ? Amber : Text); sc.Show(); return true; }
+        int W = sc.W, H = sc.H; zones.Clear(); sc.Wipe(Bg); if (help) { var hl = Guide.Split('\n'); for (int i = 0; i + helpTop < hl.Length && i < H; i++) sc.Text(1, i, hl[i + helpTop].TrimEnd('\r'), i + helpTop == 0 ? Amber : Text); sc.Show(); return true; }
         // the name plate, and the options
         sc.Fill(0, 0, W, Maroon); sc.Text(1, 0, "BACKTRACK", Brass, Maroon, true); int ox = 13;
         foreach (var (key, o, name) in Options) { bool on = (opt & o) != 0; string z = on && W > 95 ? $"{key} {name}" : key.ToString(); if (ox + z.Length > W - 14) break; int x0 = ox; ox = sc.Text(ox, 0, z, on ? Brass : 0xc79aa0, Maroon, on) + 2; var q = o; zones.Add((x0, 0, ox - 2, 0, (_, _) => { Remember(); opt ^= q; Changed(); })); }
@@ -1552,7 +1557,7 @@ static class App
         else if (error != null) { sc.Text(2, y, "The train can't run until the pattern is whole.", Dim, Panel); }
         y += now; DrawJourney(y, journey, live); y += journey;
         for (int i = 0; i < words && i < said.Count; i++) { var (t, c, fix) = said[i]; if (i == words - 1 && said.Count > words) t = t.Length > W - 14 ? t[..(W - 14)] + "… (taller)" : t + " …"; sc.Text(1, y + i, t, c, -1, i == 0); if (fix >= 0) { int q = fix; zones.Add((0, y + i, W - 1, y + i, (_, _) => Apply(q))); } }
-        string keys = focus < 2 ? "tab next   enter run it   ctrl-j line break   ctrl-z undo   ctrl-c leave" : (playing ? "space stop" : "space go") + "   ← → step   ↑ ↓ reversals   - + speed" + (verdict is { Fixes.Count: > 0 } ? (verdict.Fixes.Count == 1 ? "   1 try it" : "   1-" + verdict.Fixes.Count + " try one") : "") + (danger is { Defused: false, Mild: false } ? "   b blow it up" : "") + "   tab edit   ? help   q leave"; if (Term.Pads) keys = focus < 2 ? "Run it to watch the train." : "Tap a suggestion, a letter or the journey."; if (copied != null) keys = copied; sc.Fill(0, foot, W, Panel); sc.Text(1, foot, keys, Dim, Panel, false, W - 2);
+        string keys = focus < 2 ? "tab next   enter run it   ctrl-j line break   ctrl-z undo   ctrl-c " + CtrlC : (playing ? "space stop" : "space go") + "   ← → step   ↑ ↓ reversals   - + speed" + (verdict is { Fixes.Count: > 0 } ? (verdict.Fixes.Count == 1 ? "   1 try it" : "   1-" + verdict.Fixes.Count + " try one") : "") + (danger is { Defused: false, Mild: false } ? "   b blow it up" : "") + "   tab edit   ? help   q leave"; if (Term.Pads) keys = focus < 2 ? "Run it to watch the train." : "Tap a suggestion, a letter or the journey."; if (copied != null) keys = copied; sc.Fill(0, foot, W, Panel); sc.Text(1, foot, keys, Dim, Panel, false, W - 2);
         sc.Show(); return !moving;
     }
     static string Status(in Step s) { int d = s.Forks?.Depth ?? 0; return $"Step {cur + 1:n0} of {run.Steps:n0}. {(d == 0 ? "No junctions to go back to." : $"{Words.Count(d, "junction")} to go back to.")}" + (playing ? $" Speed {(speed == 0 ? "½" : (1 << (speed - 1)).ToString())}." : ""); }

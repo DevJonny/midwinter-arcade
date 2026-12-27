@@ -17,10 +17,15 @@ async function stock() {
   await cache.put(at('stocked'), new Response(BUILD));
 }
 // A C# program whose compiled files have changed is dropped whole, so that old and new are never mixed.
+// If its new version has already been opened, which is what usually brings this worker, only the old files go.
 async function tidy() {
   const cache = await caches.open(CACHE), keys = (await cache.keys()).map(r => r.url).filter(u => u.startsWith(home)), stale = new Set();
   for (const u of keys) { const p = u.slice(home.length), i = p.indexOf('/_framework/'); if (i > 0 && !FRAMEWORK.has(p)) stale.add(at(p.slice(0, i + 1))); }
-  await Promise.all(keys.filter(u => [...stale].some(s => u.startsWith(s))).map(u => cache.delete(u)));
+  for (const s of stale) {
+    const mine = keys.filter(u => u.startsWith(s)), old = mine.filter(u => u.includes('/_framework/') && !FRAMEWORK.has(u.slice(home.length)));
+    const list = await (await cache.match(s + '_framework/dotnet.js'))?.text(), fresh = list && !old.some(u => list.includes(u.split('/').pop()));       // dotnet.js names the files it needs
+    await Promise.all((fresh ? old : mine).map(u => cache.delete(u)));
+  }
 }
 
 addEventListener('install', e => { skipWaiting(); e.waitUntil(keep(SHELL)); });
