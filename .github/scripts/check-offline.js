@@ -4,11 +4,11 @@ const { chromium } = require('playwright-core');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const root = path.resolve(process.argv[2]), base = '/some/where/', bad = [];
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
-let mode = 'up', extra = '';                                // up, down (connections refused) or stuck (never answered)
+let mode = 'up', extra = '', swap = null;                   // up, down (connections refused) or stuck (never answered); swap gives a compiled file a new name, as a new version would
 const server = http.createServer((q, r) => {
   if (mode === 'down') return q.socket.destroy(); if (mode === 'stuck') return;
-  const u = decodeURIComponent(new URL(q.url, 'http://x').pathname); let p = path.join(root, u.slice(base.length)); if (u.endsWith('/')) p = path.join(p, 'index.html');
-  fs.readFile(p, (e, d) => { r.writeHead(e || !u.startsWith(base) ? 404 : 200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' }); r.end(e ? '' : p.endsWith('.html') ? d + extra : d); });
+  const u = decodeURIComponent(new URL(q.url, 'http://x').pathname); let p = path.join(root, (swap ? u.replace(swap[1], swap[0]) : u).slice(base.length)); if (u.endsWith('/')) p = path.join(p, 'index.html');
+  fs.readFile(p, (e, d) => { r.writeHead(e || !u.startsWith(base) ? 404 : 200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' }); r.end(e ? '' : p.endsWith('.html') ? d + extra : swap && /\/(sw|dotnet)\.js$/.test(p) ? String(d).replaceAll(...swap) : d); });
 });
 const ok = (yes, what) => { console.log(yes ? 'ok     ' : 'PROBLEM', what); if (!yes) bad.push(what); };
 server.listen(0, async () => {
@@ -64,6 +64,13 @@ server.listen(0, async () => {
   server.closeAllConnections(); mode = 'up'; extra = '<i id="newer"></i>';
   p = await open('cinderskate/'); ok((await p.content()).includes('newer'), 'a new version shows as soon as there is a connection'); await p.close();
   mode = 'down'; p = await open('cinderskate/'); ok((await p.content()).includes('newer'), 'and is the one kept'); await p.close();
+  if (there.length > 1) {                                   // the visit that brings a new version has to leave it kept, although the old one is thrown away
+    server.closeAllConnections(); mode = 'up'; const id = there.find(id => id !== 'skerrylight/'), old = fs.readdirSync(path.join(root, id, '_framework')).find(f => /-web\.\w+\.wasm$/.test(f));
+    swap = [old, old.replace(/\.\w+\.wasm$/, '.newversion.wasm')]; p = await open(id); await started(p, id);
+    await p.evaluate(async () => { const r = await navigator.serviceWorker.ready; await r.update(); }); await p.waitForTimeout(2500); await p.close();
+    const names = await front.evaluate(async () => (await (await caches.open('midwinter-arcade')).keys()).map(r => r.url)); ok(!names.some(u => u.endsWith(old)), `the old version of ${id} is dropped`);
+    mode = 'down'; errors.length = 0; p = await open(id); ok(await started(p, id) && !(await p.title()).startsWith('No connection'), 'and the new one starts with no connection'); await p.close();
+  }
   await context.close(); server.closeAllConnections(); server.close(); fs.rmSync(folder, { recursive: true, force: true });
   console.log(bad.length ? `${bad.length} problems` : 'no problems'); process.exitCode = bad.length ? 1 : 0;
 });

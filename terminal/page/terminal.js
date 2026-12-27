@@ -148,22 +148,24 @@ export async function open(app) {
   // ── mouse and fingers ──
   const cell = e => { const r = canvas.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * dpr / cw), Math.floor((e.clientY - r.top) * dpr / ch)]; };
   const mouse = (b, [cx, cy], up) => send(`\x1b[<${b};${cx + 1};${cy + 1}${up ? 'm' : 'M'}`);
-  const fingers = new Map(); let spot = '', gap = 0, rolled = 0, moved = false, startAt = null, held = false;
+  // A finger's press waits until it moves or lifts, because it may turn out to be the first half of a pinch.
+  const fingers = new Map(); let spot = '', gap = 0, rolled = 0, moved = false, startAt = null, held = false, press = null, pinched = false;
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault(); if (e.pointerType === 'touch') touchy(); if (e.button > 0) return; if (document.activeElement !== typing) canvas.focus({ preventScroll: true });
     try { canvas.setPointerCapture(e.pointerId); } catch { } fingers.set(e.pointerId, e); const at = cell(e); spot = String(at); moved = false; startAt = e; rolled = 0;
-    if (fingers.size === 2) { const [a, b] = fingers.values(); gap = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (held) mouse(0, at, true); held = false; return; }
-    if (fingers.size === 1 && !(e.pointerType === 'touch' && app.touch === 'wheel')) { mouse(0, at); held = true; }
+    if (fingers.size === 2) { const [a, b] = fingers.values(); gap = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (held) mouse(0, at, true); held = false; press = null; pinched = true; return; }
+    if (fingers.size === 1) { pinched = false; if (e.pointerType === 'touch') press = at; else { mouse(0, at); held = true; } }
   });
   canvas.addEventListener('pointermove', e => {
     const at = cell(e);
     if (!fingers.has(e.pointerId)) { if (e.pointerType !== 'touch' && modes.has('1003') && String(at) !== spot) { spot = String(at); mouse(35, at); } return; }
     fingers.set(e.pointerId, e);
     if (fingers.size === 2) { const [a, b] = fingers.values(), now = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); while (Math.abs(now / gap - 1) > .13) { const out = now > gap; mouse(out ? 64 : 65, at); gap *= out ? 1.136 : .88; } return; }
-    if (!held && e.pointerType === 'touch') { const way = Math.trunc((startAt.clientY - e.clientY) * dpr / ch) - rolled; if (way) { moved = true; rolled += way; for (let i = 0; i < Math.abs(way); i++) mouse(way > 0 ? 65 : 64, at); } return; }
-    if (String(at) !== spot) { spot = String(at); if (held) mouse(32, at); }
+    if (pinched) return;                                     // the finger left behind by a pinch
+    if (e.pointerType === 'touch' && app.touch === 'wheel') { const way = Math.trunc((startAt.clientY - e.clientY) * dpr / ch) - rolled; if (way) { moved = true; rolled += way; for (let i = 0; i < Math.abs(way); i++) mouse(way > 0 ? 65 : 64, at); } return; }
+    if (String(at) !== spot) { spot = String(at); if (press) { mouse(0, press); press = null; held = true; } if (held) mouse(32, at); }
   });
-  const lift = e => { if (!fingers.delete(e.pointerId)) return; const at = cell(e); if (held) mouse(0, at, true); else if (!fingers.size && !moved && e.type === 'pointerup' && app.touch === 'wheel' && e.pointerType === 'touch') { mouse(0, at); mouse(0, at, true); } held = false; };
+  const lift = e => { if (!fingers.delete(e.pointerId)) return; const at = cell(e); if (held) mouse(0, at, true); else if (press && !moved && e.type === 'pointerup') { mouse(0, press); mouse(0, at, true); } held = false; press = null; };
   canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
   let turn = 0; canvas.addEventListener('wheel', e => { e.preventDefault(); turn += e.deltaMode ? e.deltaY * 20 : e.deltaY; const n = Math.trunc(turn / 24); if (!n) return; turn -= n * 24; for (let i = 0; i < Math.min(5, Math.abs(n)); i++) mouse(n > 0 ? 65 : 64, cell(e)); }, { passive: false });
 
@@ -174,11 +176,12 @@ export async function open(app) {
     const el = document.createElement('button'); if (!b) { el.style.visibility = 'hidden'; return el; } el.textContent = b.t; if (b.label) el.setAttribute('aria-label', b.label); if (b.main) el.className = 'main'; if (b.w) el.style.flexGrow = b.w;
     let timer, early = false, down = false; const stop = () => { clearTimeout(timer); down = false; el.classList.remove('down'); };
     const go = () => { if (b.type) type(true); send(b.k); };
+    const repeat = (k, ms) => { if (!el.isConnected) return stop(); send(k); timer = setTimeout(repeat, ms, k, ms); };       // new buttons may replace this one while it is held, and then it never hears the finger lift
     const scrolls = () => el.closest('.wrap');
     el.addEventListener('pointerdown', e => {
       if (scrolls() || b.type) return; e.preventDefault(); down = true; early = false; el.classList.add('down');
-      if (b.long) timer = setTimeout(function again() { early = true; send(b.long); timer = setTimeout(again, 420); }, 280);
-      else { send(b.k); early = true; if (b.again || b.label) timer = setTimeout(function again() { send(b.k); timer = setTimeout(again, 90); }, 380); }
+      if (b.long) timer = setTimeout(() => { early = true; repeat(b.long, 420); }, 280);
+      else { send(b.k); early = true; if (b.again || b.label) timer = setTimeout(repeat, 380, b.k, 90); }
     });
     el.addEventListener('pointerup', () => { if (down && !early) send(b.k); stop(); }); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', stop);
     el.addEventListener('mousedown', e => { if (!b.type) e.preventDefault(); });        // leaves the phone's keyboard as it is
